@@ -1,0 +1,19 @@
+# E1: Is there learnable signal, and which model family finds it?
+name: e1_model_family
+description: >-
+  Base rate vs L1 logistic vs random forest vs LightGBM vs small MLP on identical features,
+  folds and decision rule. Settles whether to continue and which model E2-E5 use.
+strategies: [donchian, bb_rsi]
+variants:
+  - {name: base_rate, model: constant}
+  - {name: logreg_l1, model: logreg_l1}
+  - {name: random_forest, model: random_forest}
+  - {name: lightgbm, model: lightgbm}
+  - {name: mlp, model: mlp}
+tuning: {n_trials: 100, metric: log_loss, splitter: {name: purged_kfold, n_splits: 5, embargo: 48h}}
+training:
+  splitter: {name: walk_forward, retrain_freq: QS, embargo: 48h, min_train_events: 500}
+  calibration_fraction: 0.2
+  calibrator: isotonic
+  decision: {name: top_quantile, coverage: 0.5}
+cpcv: {name: cpcv, n_splits: 6, n_test_groups: 2, embargo: 48h}

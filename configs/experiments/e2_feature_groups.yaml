@@ -1,0 +1,19 @@
+# E2: Which information matters? Feature groups added one step at a time.
+# Set base.model to the E1 winner before running.
+name: e2_feature_groups
+description: >-
+  Cumulative feature groups: classic indicators, then volatility and trend/noise, then volume
+  and flow, then strategy state, then everything. SHAP per strategy shows what the model uses.
+strategies: [donchian, bb_rsi]
+base: {model: lightgbm}
+variants:
+  - {name: g1_classic, feature_groups: [side, classic]}
+  - {name: g2_vol_trend, feature_groups: [side, classic, volatility, trend_noise]}
+  - {name: g3_volume, feature_groups: [side, classic, volatility, trend_noise, volume_flow]}
+  - {name: g4_state, feature_groups: [side, classic, volatility, trend_noise, volume_flow, strategy_state]}
+  - {name: g5_all}
+tuning: {n_trials: 100, metric: log_loss, splitter: {name: purged_kfold, n_splits: 5, embargo: 48h}}
+training:
+  splitter: {name: walk_forward, retrain_freq: QS, embargo: 48h, min_train_events: 500}
+  calibrator: isotonic
+  decision: {name: top_quantile, coverage: 0.5}

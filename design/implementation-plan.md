@@ -382,3 +382,18 @@ Check each package's last release and Python support before pinning (the brief f
 2. **Event firing policy.** `edge` is the proposed default (§5.5). Confirm before phase 2, since it changes event counts and overlap materially.
 3. **Authoritative label backend (resolved: `reference`).** On dev data the close-based fynance labels disagree with the path-aware reference labels on 13.5% (Donchian) and 13.9% (Bollinger+RSI) of trades, while vectorbt's independent high/low replay matches the reference exactly. Stop and target orders fill intrabar, so the reference backend describes the trades that would actually have happened. Decision: `reference` is the configured backend; fynance stays as the library cross-check reported in `reports/labels/dev.md`. Tie rule stays stop-first (conservative).
 4. **Brief in git.** `design/project-brief.md` is currently gitignored; this plan references it. Decide whether the brief should be committed so the repository is self-explanatory to readers.
+
+## 11. Implementation status (Nov 9, 2026)
+
+All six phases are built and the repository meets the definition of experiment-ready: CI is green, `make dataset` builds the dev datasets, `trade-filter-ml run <config> --dry-run` builds every job of E1–E5 on real data, and `make smoke` passes. No experiment has been run on real data.
+
+Phase 6 implementation notes, where they refine §5:
+
+- **Runner** (`experiments/runner.py`): each (scope, variant) job runs in a fresh process (`spawn`, `max_tasks_per_child=1`), so torch and LightGBM never share one. `compute.parallel_jobs` sets how many run at once.
+- **Tuning window**: by default tuning sees only events resolved before the first walk-forward test block (`tuning_window: before_first_test`), so tuned settings never see the outer test periods.
+- **Cost robustness**: the 2x-cost check re-prices the same decisions (R falls by the extra round-trip cost divided by each trade's initial `risk`, now carried in labels and datasets) rather than retraining on 2x-cost labels.
+- **Deflated Sharpe**: `n_trials` is every tuning trial in the experiment; the variance of trial Sharpe ratios uses the variants' out-of-sample Sharpe ratios, since tuning trials are scored on log loss, not Sharpe.
+- **PBO**: CSCV across an experiment's variants per scope (columns = variants, rows = days).
+- **CPCV paths**: each fold's model takes test events whose probability exceeds the fold's training base rate; the reported share is the fraction of paths whose expectancy beats unfiltered.
+- **Dataset cache**: cached datasets are re-validated against the current schema and rebuilt on mismatch (a stale cache without `risk` was caught this way); artifact sidecars record the producing commit.
+- **Smoke result**: in the planted world the filter lifts expectancy from +0.17 to +0.34–0.37 R (95% interval excludes zero), beats every random filter, and SHAP ranks the planted volatility features first; label permutation drops AUC to 0.48. In the null world AUC is 0.49–0.50 and the lift interval spans zero. The one-bar feature shift barely moves AUC on synthetic data because its regimes persist for about 200 bars; on real data it may behave differently.

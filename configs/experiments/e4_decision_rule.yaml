@@ -1,0 +1,17 @@
+# E4: How should a probability become a trade decision? Calibration x decision rule.
+# Set base.model (E1) and, if E3 favored pooling, base.scope before running.
+name: e4_decision_rule
+description: >-
+  No calibration, Platt and isotonic, crossed with a fixed threshold, top-quantile coverage and
+  linear sizing from calibrated probability. Judged on calibration error and net expectancy.
+strategies: [donchian, bb_rsi]
+base: {model: lightgbm}
+grid:
+  calibrator: [none, platt, isotonic]
+  decision:
+    - {name: fixed_threshold, threshold: 0.5}
+    - {name: top_quantile, coverage: 0.5}
+    - {name: linear_size, p_low: 0.5, p_high: 0.65}
+tuning: {n_trials: 100, metric: log_loss, splitter: {name: purged_kfold, n_splits: 5, embargo: 48h}}
+training:
+  splitter: {name: walk_forward, retrain_freq: QS, embargo: 48h, min_train_events: 500}

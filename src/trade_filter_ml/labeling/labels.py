@@ -2,7 +2,7 @@
 
 ``net_return = side × (exit / entry − 1) − round-trip cost`` and ``label = 1[net_return > 0]``, so a
 vertical-barrier exit takes the sign of its net return and costs can flip a small gross win into a
-loss. ``r_multiple`` divides the net return by the initial risk (stop distance / entry price).
+loss. ``r_multiple`` divides the net return by the initial ``risk`` (stop distance / entry price).
 """
 
 import numpy as np
@@ -43,6 +43,7 @@ def label_events(
             "gross_return": gross,
             "net_return": net,
             "r_multiple": net / risk,
+            "risk": risk,
             "label": (net > 0).astype(np.int8),
             "uniqueness": uniqueness,
             "weight": sample_weights(uniqueness, net, by_return=cfg.weight_by_return),

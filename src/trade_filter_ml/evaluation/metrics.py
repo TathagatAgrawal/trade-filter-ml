@@ -47,3 +47,49 @@ def strategy_metrics(daily: pd.Series, n_trades: int, periods_per_year: int) -> 
         "calmar": float(annual_return / drawdown) if drawdown > 0 else float("nan"),
         "trades_per_year": float(n_trades / years) if years > 0 else float("nan"),
     }
+
+
+def expected_calibration_error(
+    y: np.ndarray, proba: np.ndarray, weight: np.ndarray, n_bins: int = 10
+) -> float:
+    """Return the weighted mean gap between predicted and observed rates over equal-width bins."""
+    bins = np.clip((np.asarray(proba) * n_bins).astype(int), 0, n_bins - 1)
+    total = weight.sum()
+    error = 0.0
+    for b in range(n_bins):
+        in_bin = bins == b
+        if in_bin.any():
+            w = weight[in_bin]
+            gap = np.average(proba[in_bin], weights=w) - np.average(y[in_bin], weights=w)
+            error += w.sum() / total * abs(gap)
+    return float(error)
+
+
+def model_metrics(
+    y: np.ndarray, proba: np.ndarray, weight: np.ndarray, coverage: float = 0.5
+) -> dict[str, float]:
+    """Return AUC, PR-AUC, log loss, Brier, calibration error and precision at fixed coverage."""
+    from sklearn.metrics import average_precision_score, brier_score_loss, log_loss, roc_auc_score
+
+    from trade_filter_ml.tuning.search import precision_at_coverage
+
+    y, proba, weight = (
+        np.asarray(y),
+        np.asarray(proba, dtype=float),
+        np.asarray(weight, dtype=float),
+    )
+    two_classes = len(np.unique(y)) == 2
+    clipped = np.clip(proba, 1e-7, 1 - 1e-7)
+    return {
+        "auc": float(roc_auc_score(y, proba, sample_weight=weight)) if two_classes else np.nan,
+        "pr_auc": (
+            float(average_precision_score(y, proba, sample_weight=weight))
+            if two_classes
+            else np.nan
+        ),
+        "log_loss": float(log_loss(y, clipped, sample_weight=weight, labels=[0, 1])),
+        "brier": float(brier_score_loss(y, proba, sample_weight=weight)),
+        "ece": expected_calibration_error(y, proba, weight),
+        "precision_at_coverage": precision_at_coverage(y, proba, weight, coverage),
+        "base_rate": float(np.average(y, weights=weight)),
+    }

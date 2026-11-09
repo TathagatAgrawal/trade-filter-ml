@@ -15,6 +15,7 @@ retrain date, ready for the trade ledger.
 from dataclasses import dataclass, field
 from typing import Any
 
+import numpy as np
 import pandas as pd
 import pandera.pandas as pa
 from sklearn.pipeline import Pipeline
@@ -71,8 +72,14 @@ def walk_forward(
     params: dict[str, Any],
     cfg: TrainingConfig,
     compute: ComputeConfig,
+    *,
+    permute_labels_seed: int | None = None,
 ) -> WalkForwardResult:
-    """Run the walk-forward routine over ``table`` (sorted by signal time)."""
+    """Run the walk-forward routine over ``table`` (sorted by signal time).
+
+    With ``permute_labels_seed``, labels are shuffled within each fold's fitting rows and within
+    its calibration rows (the label-permutation control): the model should then find nothing.
+    """
     splitter = CalendarWalkForward(cfg.splitter)
     embargo = pd.Timedelta(cfg.splitter.embargo)
     X, y = table[features], table["label"]
@@ -87,20 +94,27 @@ def walk_forward(
         )
         if len(cal_rows) < MIN_CALIBRATION_ROWS or len(fit_rows) < cfg.splitter.min_train_events:
             continue
+        y_fold = y
+        if permute_labels_seed is not None:
+            rng = np.random.default_rng(permute_labels_seed + fold)
+            values = y.to_numpy().copy()
+            values[fit_rows] = rng.permutation(values[fit_rows])
+            values[cal_rows] = rng.permutation(values[cal_rows])
+            y_fold = pd.Series(values, index=y.index)
         model = fit_model(
             spec,
             params,
             compute,
             X.iloc[fit_rows],
-            y.iloc[fit_rows],
+            y_fold.iloc[fit_rows],
             w.iloc[fit_rows],
             uniqueness=u.iloc[fit_rows],
-            valid=(X.iloc[cal_rows], y.iloc[cal_rows], w.iloc[cal_rows]),
+            valid=(X.iloc[cal_rows], y_fold.iloc[cal_rows], w.iloc[cal_rows]),
             early_stopping_rounds=cfg.early_stopping_rounds,
         )
         calibrator = make_calibrator(cfg.calibrator).fit(
             predict_proba(model, X.iloc[cal_rows]),
-            y.iloc[cal_rows].to_numpy(),
+            y_fold.iloc[cal_rows].to_numpy(),
             w.iloc[cal_rows].to_numpy(),
         )
         rule = make_rule(cfg.decision).fit(

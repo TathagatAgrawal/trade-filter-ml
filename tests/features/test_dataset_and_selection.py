@@ -56,6 +56,7 @@ def test_infinite_feature_values_become_missing(table: pd.DataFrame) -> None:
             "uniqueness",
             "net_return",
             "r_multiple",
+            "risk",
         ]
     ].assign(exit_price=1.0, gross_return=0.0)
     features = table[["event_id", *feature_columns(table)]].copy()

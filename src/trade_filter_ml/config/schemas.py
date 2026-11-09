@@ -72,6 +72,7 @@ class ComputeConfig(FrozenModel):
     n_jobs: int = -1
     parallel_trials: int = 1
     parallel_folds: int = 1
+    parallel_jobs: int = 1  # experiment jobs run at once, each in its own spawned process
 
 
 class DataConfig(FrozenModel):

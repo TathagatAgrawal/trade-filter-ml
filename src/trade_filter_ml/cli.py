@@ -12,6 +12,7 @@ from trade_filter_ml import __version__
 from trade_filter_ml.config import (
     StrategyConfig,
     config_hash,
+    configs_dir,
     load_base_config,
     load_feature_config,
     load_labeling_config,
@@ -268,44 +269,85 @@ def baseline() -> None:
 
 @app.command()
 def dataset() -> None:
-    """Build features and the model-ready dev dataset for every development strategy."""
-    from trade_filter_ml.artifacts import read_artifact, write_artifact
-    from trade_filter_ml.data.access import data_version, load_bars
-    from trade_filter_ml.dataset.build import build_dataset, to_markdown
-    from trade_filter_ml.features.build import build_features
-    from trade_filter_ml.stages import (
-        dataset_path,
-        dataset_payload,
-        events_path,
-        events_payload,
-        labels_path,
-        labels_payload,
-    )
-    from trade_filter_ml.strategies import build_strategy
+    """Rebuild events, labels, features and the dev dataset for every development strategy."""
+    from trade_filter_ml.data.access import load_bars
+    from trade_filter_ml.dataset.build import to_markdown
+    from trade_filter_ml.pipeline import load_or_build_dataset
 
     cfg = load_base_config()
     labeling = load_labeling_config()
     feature_cfg = load_feature_config()
     bars = load_bars(cfg, "dev")
-    version = data_version(cfg)
     tables = {}
     for name, strategy_cfg in _dev_strategies().items():
-        ev_payload = events_payload(cfg, strategy_cfg, labeling, version)
-        lab_payload = labels_payload(ev_payload, labeling, cfg.costs)
-        events = read_artifact(events_path(cfg, name, ev_payload))
-        labels = read_artifact(labels_path(cfg, name, lab_payload))
-        strategies = {name: build_strategy(strategy_cfg)}
-        features = build_features(events, bars, labels, strategies, feature_cfg, cfg.bar)
-        table = build_dataset(events, labels, features, "dev")
-        payload = dataset_payload(lab_payload, feature_cfg)
-        path = write_artifact(table, dataset_path(cfg, name, payload), payload)
-        typer.echo(f"{name}: {len(table)} rows x {table.shape[1]} columns -> {path}")
+        table = load_or_build_dataset(
+            cfg, strategy_cfg, labeling, feature_cfg, bars=bars, rebuild=True
+        )
+        typer.echo(f"{name}: {len(table)} rows x {table.shape[1]} columns")
         tables[name] = table
     out = resolve_path(cfg.paths.reports_dir) / "dataset"
     out.mkdir(parents=True, exist_ok=True)
     report = to_markdown(tables, "Dev dataset")
     (out / "dev.md").write_text(report)
     typer.echo(report)
+
+
+@app.command()
+def run(
+    config: Annotated[
+        Path, typer.Argument(help="Experiment YAML, e.g. configs/experiments/e1.yaml")
+    ],
+    track: Annotated[bool, typer.Option(help="Log to MLflow")] = True,
+    allow_dirty: Annotated[bool, typer.Option(help="Allow uncommitted changes")] = False,
+    dry_run: Annotated[bool, typer.Option(help="Load data and list jobs; train nothing")] = False,
+) -> None:
+    """Run one experiment and write its report under reports/experiments/."""
+    from trade_filter_ml.experiments.config import load_experiment
+    from trade_filter_ml.experiments.runner import plan_experiment, run_experiment_file
+
+    if dry_run:
+        typer.echo(plan_experiment(load_experiment(config)).to_string(index=False))
+        return
+    out = run_experiment_file(config, track=track, allow_dirty=allow_dirty)
+    typer.echo(f"report: {out.out_dir / 'summary.md'}")
+    typer.echo(out.criteria.to_string())
+
+
+@app.command()
+def smoke(
+    track: Annotated[bool, typer.Option(help="Log to MLflow")] = False,
+) -> None:
+    """Run the synthetic null and planted worlds and check the machinery finds only the plant."""
+    from trade_filter_ml.experiments.runner import run_experiment_file
+
+    checks = []
+    for world in ("null", "planted"):
+        out = run_experiment_file(
+            configs_dir() / "experiments" / f"smoke_{world}.yaml", track=track, allow_dirty=True
+        )
+        typer.echo(f"\n== {world} world: {out.out_dir / 'summary.md'}")
+        columns = [
+            "cal_auc",
+            "permutation_auc",
+            "feature_shift_auc",
+            "expectancy_diff",
+            "expectancy_diff_low",
+            "random_percentile",
+            "cpcv_path_share",
+        ]
+        typer.echo(
+            out.summary[[c for c in columns if c in out.summary]].to_string(
+                float_format=lambda v: f"{v:.3f}"
+            )
+        )
+        lift = out.summary["expectancy_diff_low"] > 0
+        checks.append(bool(lift.any()) if world == "planted" else not bool(lift.any()))
+        if world == "planted":
+            checks.append(bool((out.summary["permutation_auc"] < 0.56).all()))
+    passed = all(checks)
+    typer.echo(f"\nsmoke {'PASSED' if passed else 'FAILED'}: {checks}")
+    if not passed:
+        raise typer.Exit(code=1)
 
 
 @app.command()

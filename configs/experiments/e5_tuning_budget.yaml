@@ -1,0 +1,16 @@
+# E5: How much does tuning help, and how much does it overfit?
+# Compare each variant's inner-CV tuning_score with its outer walk-forward results.
+name: e5_tuning_budget
+description: >-
+  Log loss vs precision at fixed coverage as the tuning objective, at 25, 100 and 300 Optuna
+  trials. Inner-CV score vs outer walk-forward score shows how much the search overfits.
+strategies: [donchian, bb_rsi]
+base: {model: lightgbm}
+grid:
+  tuning_metric: [log_loss, precision_at_coverage]
+  n_trials: [25, 100, 300]
+tuning: {coverage: 0.5, splitter: {name: purged_kfold, n_splits: 5, embargo: 48h}}
+training:
+  splitter: {name: walk_forward, retrain_freq: QS, embargo: 48h, min_train_events: 500}
+  calibrator: isotonic
+  decision: {name: top_quantile, coverage: 0.5}

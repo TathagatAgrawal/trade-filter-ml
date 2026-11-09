@@ -1,0 +1,24 @@
+# Smoke run on a synthetic market (null world). Checks the whole machinery against a known answer:
+# the planted world must show lift that the controls do not; the null world must show none.
+name: smoke_null
+description: >-
+  Synthetic null world (see trade_filter_ml.synthetic). Small budgets; not a result.
+data: synthetic_null
+synthetic:
+  n_bars: 17520  # two years of hourly bars
+  symbols: [SYN1USDT, SYN2USDT, SYN3USDT, SYN4USDT, SYN5USDT]
+  seed: 7
+strategies: [donchian]
+variants:
+  - {name: logreg_l2, model: logreg_l2}
+  - {name: lightgbm, model: lightgbm}
+tuning:
+  n_trials: 3
+  splitter: {name: purged_kfold, n_splits: 3}
+training:
+  splitter: {name: walk_forward, retrain_freq: QS, first_test_start: "2020-10-01", min_train_events: 200}
+  calibrator: platt
+  decision: {name: top_quantile, coverage: 0.5}
+random_draws: 200
+bootstrap: {n_boot: 300}
+cpcv: {name: cpcv, n_splits: 6, n_test_groups: 2}

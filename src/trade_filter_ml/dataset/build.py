@@ -27,6 +27,7 @@ META_COLUMNS = (
     "uniqueness",
     "net_return",
     "r_multiple",
+    "risk",
     "exit_reason",
     "period",
 )
@@ -45,6 +46,7 @@ DATASET_SCHEMA = pa.DataFrameSchema(
         "uniqueness": pa.Column(float, pa.Check.in_range(0, 1, include_min=False)),
         "net_return": pa.Column(float),
         "r_multiple": pa.Column(float),
+        "risk": pa.Column(float, pa.Check.gt(0)),
         "exit_reason": pa.Column(str),
         "period": pa.Column(str, pa.Check.isin(["dev", "holdout"])),
     },
