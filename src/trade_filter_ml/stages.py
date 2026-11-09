@@ -12,6 +12,7 @@ from trade_filter_ml.artifacts import artifact_path
 from trade_filter_ml.config import (
     BaseConfig,
     CostConfig,
+    FeatureConfig,
     LabelingConfig,
     StrategyConfig,
     resolve_path,
@@ -51,3 +52,13 @@ def events_path(base: BaseConfig, name: str, payload: dict[str, Any]) -> Path:
 def labels_path(base: BaseConfig, name: str, payload: dict[str, Any]) -> Path:
     """Return the labels artifact path for one strategy."""
     return artifact_path(resolve_path(base.paths.derived_dir), "labels", name, payload)
+
+
+def dataset_payload(labels: dict[str, Any], features: FeatureConfig) -> dict[str, Any]:
+    """Return the identity of one strategy's model-ready dataset."""
+    return {"labels": labels, "features": features.model_dump(mode="json")}
+
+
+def dataset_path(base: BaseConfig, name: str, payload: dict[str, Any]) -> Path:
+    """Return the dataset artifact path for one strategy."""
+    return artifact_path(resolve_path(base.paths.derived_dir), "datasets", name, payload)

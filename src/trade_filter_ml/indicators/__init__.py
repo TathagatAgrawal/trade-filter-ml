@@ -53,3 +53,27 @@ def donchian(high: pd.Series, low: pd.Series, window: int) -> tuple[pd.Series, p
     upper = high.rolling(window, min_periods=window).max().shift(1)
     lower = low.rolling(window, min_periods=window).min().shift(1)
     return upper, lower
+
+
+def adx(high: pd.Series, low: pd.Series, close: pd.Series, window: int) -> pd.Series:
+    """Return the average directional index (trend strength, 0-100) with Wilder smoothing."""
+    values = talib.ADX(_values(high), _values(low), _values(close), window)
+    return pd.Series(values, index=close.index)
+
+
+def macd(
+    close: pd.Series, fast: int = 12, slow: int = 26, signal: int = 9
+) -> tuple[pd.Series, pd.Series, pd.Series]:
+    """Return MACD ``(line, signal, histogram)``."""
+    line, sig, hist = talib.MACD(_values(close), fast, slow, signal)
+    index = close.index
+    return pd.Series(line, index=index), pd.Series(sig, index=index), pd.Series(hist, index=index)
+
+
+def stochastic(
+    high: pd.Series, low: pd.Series, close: pd.Series, k: int = 14, d: int = 3
+) -> tuple[pd.Series, pd.Series]:
+    """Return the slow stochastic oscillator ``(%K, %D)`` in [0, 100]."""
+    sma = talib.MA_Type.SMA  # type: ignore[attr-defined]
+    slow_k, slow_d = talib.STOCH(_values(high), _values(low), _values(close), k, d, sma, d, sma)
+    return pd.Series(slow_k, index=close.index), pd.Series(slow_d, index=close.index)

@@ -1,0 +1,17 @@
+# Feature groups computed at the signal bar's close. Every feature is causal and scale-free.
+# Order matters only for column order; ablations select whole groups by name.
+groups:
+  - price_return    # log returns 1-72 bars, distance from SMA(50/200) in ATR
+  - volatility      # ATR %, Parkinson, Garman-Klass, short/long ratios
+  - trend_noise     # ADX, efficiency ratio, variance ratio, Hurst
+  - classic         # RSI, MACD histogram, Bollinger %B/bandwidth, stochastic
+  - volume_flow     # relative volume, taker-buy ratio, relative Amihud, close location
+  - signal          # trigger strength (strategy-specific), bars since previous signal
+  - strategy_state  # win rate / mean R of the last 20 and 50 trades exited before the signal
+  - calendar        # hour and weekday, sin/cos
+  - side            # +1 long, -1 short
+  - cross_asset     # BTC return, ATR % and volatility ratio as market context
+params:
+  cross_asset:
+    market_symbol: BTCUSDT
+shift_bars: 0  # feature-time-shift control: sample bar features this many bars early

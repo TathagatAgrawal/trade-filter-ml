@@ -9,7 +9,12 @@ from typing import Any
 import yaml
 from pydantic import BaseModel
 
-from trade_filter_ml.config.schemas import BaseConfig, LabelingConfig, StrategyConfig
+from trade_filter_ml.config.schemas import (
+    BaseConfig,
+    FeatureConfig,
+    LabelingConfig,
+    StrategyConfig,
+)
 
 ROOT_ENV_VAR = "TFML_ROOT"
 
@@ -56,6 +61,11 @@ def load_base_config(path: Path | None = None) -> BaseConfig:
 def load_labeling_config(path: Path | None = None) -> LabelingConfig:
     """Load ``configs/labeling.yaml`` (or ``path``)."""
     return load_model(LabelingConfig, path or configs_dir() / "labeling.yaml")
+
+
+def load_feature_config(path: Path | None = None) -> FeatureConfig:
+    """Load ``configs/features.yaml`` (or ``path``)."""
+    return load_model(FeatureConfig, path or configs_dir() / "features.yaml")
 
 
 def load_strategy_configs(directory: Path | None = None) -> dict[str, StrategyConfig]:

@@ -4,6 +4,7 @@ The state is the side of the fast EMA relative to the slow one; with the default
 policy an event is emitted exactly on the bar where the fast EMA crosses the slow one.
 """
 
+import numpy as np
 import pandas as pd
 
 from trade_filter_ml import indicators
@@ -11,6 +12,8 @@ from trade_filter_ml.strategies.base import STRATEGIES, Strategy, StrategyParams
 
 # An EMA keeps a decaying memory of its SMA seed; after this many slow windows it is settled.
 EMA_SETTLE_WINDOWS = 4
+ATR_WINDOW = 14  # normalizer for signal features
+SLOPE_BARS = 5
 
 
 class EmaCrossParams(StrategyParams):
@@ -38,3 +41,20 @@ class EmaCrossover(Strategy):
         fast = indicators.ema(bars["close"], self.params.fast)
         slow = indicators.ema(bars["close"], self.params.slow)
         return sided_state(fast > slow, fast < slow)
+
+    def signal_features(
+        self, bars: pd.DataFrame, positions: np.ndarray, sides: np.ndarray
+    ) -> pd.DataFrame:
+        """Return the EMA spread and the slow EMA's recent slope, in ATR units, side-oriented."""
+        close = bars["close"]
+        fast = indicators.ema(close, self.params.fast).to_numpy()
+        slow = indicators.ema(close, self.params.slow).to_numpy()
+        atr = indicators.atr(bars["high"], bars["low"], close, ATR_WINDOW).to_numpy()
+        prior = np.clip(positions - SLOPE_BARS, 0, None)
+        a = atr[positions]
+        return pd.DataFrame(
+            {
+                "ema_spread_atr": sides * (fast[positions] - slow[positions]) / a,
+                "slow_slope_atr": sides * (slow[positions] - slow[prior]) / a,
+            }
+        )

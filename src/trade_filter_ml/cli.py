@@ -13,6 +13,7 @@ from trade_filter_ml.config import (
     StrategyConfig,
     config_hash,
     load_base_config,
+    load_feature_config,
     load_labeling_config,
     load_strategy_configs,
     resolve_path,
@@ -263,6 +264,48 @@ def baseline() -> None:
     text = to_markdown(rows, "Unfiltered dev baseline", note)
     (out / "dev.md").write_text(text)
     typer.echo(text)
+
+
+@app.command()
+def dataset() -> None:
+    """Build features and the model-ready dev dataset for every development strategy."""
+    from trade_filter_ml.artifacts import read_artifact, write_artifact
+    from trade_filter_ml.data.access import data_version, load_bars
+    from trade_filter_ml.dataset.build import build_dataset, to_markdown
+    from trade_filter_ml.features.build import build_features
+    from trade_filter_ml.stages import (
+        dataset_path,
+        dataset_payload,
+        events_path,
+        events_payload,
+        labels_path,
+        labels_payload,
+    )
+    from trade_filter_ml.strategies import build_strategy
+
+    cfg = load_base_config()
+    labeling = load_labeling_config()
+    feature_cfg = load_feature_config()
+    bars = load_bars(cfg, "dev")
+    version = data_version(cfg)
+    tables = {}
+    for name, strategy_cfg in _dev_strategies().items():
+        ev_payload = events_payload(cfg, strategy_cfg, labeling, version)
+        lab_payload = labels_payload(ev_payload, labeling, cfg.costs)
+        events = read_artifact(events_path(cfg, name, ev_payload))
+        labels = read_artifact(labels_path(cfg, name, lab_payload))
+        strategies = {name: build_strategy(strategy_cfg)}
+        features = build_features(events, bars, labels, strategies, feature_cfg, cfg.bar)
+        table = build_dataset(events, labels, features, "dev")
+        payload = dataset_payload(lab_payload, feature_cfg)
+        path = write_artifact(table, dataset_path(cfg, name, payload), payload)
+        typer.echo(f"{name}: {len(table)} rows x {table.shape[1]} columns -> {path}")
+        tables[name] = table
+    out = resolve_path(cfg.paths.reports_dir) / "dataset"
+    out.mkdir(parents=True, exist_ok=True)
+    report = to_markdown(tables, "Dev dataset")
+    (out / "dev.md").write_text(report)
+    typer.echo(report)
 
 
 @app.command()

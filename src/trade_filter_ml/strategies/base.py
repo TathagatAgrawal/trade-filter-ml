@@ -55,9 +55,15 @@ class Strategy(ABC):
             raise ValueError(f"{self.name}: state values must be in {{-1, 0, 1}}")
         return state.astype(np.int8)
 
-    def signal_features(self, bars: pd.DataFrame, signal_index: pd.Index) -> pd.DataFrame:
-        """Return trigger-strength features at ``signal_index``; none by default (phase 4)."""
-        return pd.DataFrame(index=signal_index)
+    def signal_features(
+        self, bars: pd.DataFrame, positions: np.ndarray, sides: np.ndarray
+    ) -> pd.DataFrame:
+        """Return scale-free trigger-strength features, one row per position; none by default.
+
+        ``positions`` index into ``bars`` (one symbol, sorted); ``sides`` are the event sides, so
+        features can be oriented to read "how strong was the trigger in the trade's direction".
+        """
+        return pd.DataFrame(index=range(len(positions)))
 
     def __repr__(self) -> str:
         """Show the strategy name and parameters."""

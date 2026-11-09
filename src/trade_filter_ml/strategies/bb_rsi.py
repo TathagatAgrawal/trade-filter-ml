@@ -1,5 +1,6 @@
 """Bollinger + RSI fade (mean reversion): buy oversold breaks of the lower band, sell the mirror."""
 
+import numpy as np
 import pandas as pd
 
 from trade_filter_ml import indicators
@@ -42,3 +43,18 @@ class BollingerRsiFade(Strategy):
             (close < lower) & (rsi < p.rsi_low),
             (close > upper) & (rsi > p.rsi_high),
         )
+
+    def signal_features(
+        self, bars: pd.DataFrame, positions: np.ndarray, sides: np.ndarray
+    ) -> pd.DataFrame:
+        """Return band penetration in band widths and RSI distance past its threshold."""
+        p = self.params
+        close = bars["close"]
+        _, upper, lower = indicators.bollinger(close, p.bb_window, p.bb_k)
+        rsi = indicators.rsi(close, p.rsi_window).to_numpy()[positions]
+        c = close.to_numpy()[positions]
+        up, lo = upper.to_numpy()[positions], lower.to_numpy()[positions]
+        width = up - lo
+        penetration = np.where(sides == 1, lo - c, c - up) / width
+        extremity = np.where(sides == 1, p.rsi_low - rsi, rsi - p.rsi_high)
+        return pd.DataFrame({"band_penetration": penetration, "rsi_extremity": extremity})

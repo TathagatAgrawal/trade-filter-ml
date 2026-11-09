@@ -136,6 +136,25 @@ class StrategyConfig(FrozenModel):
     held_out: bool = False
 
 
+class FeatureConfig(FrozenModel):
+    """Which feature groups to compute, their parameters, and the time-shift control."""
+
+    groups: tuple[str, ...] = (
+        "price_return",
+        "volatility",
+        "trend_noise",
+        "classic",
+        "volume_flow",
+        "signal",
+        "strategy_state",
+        "calendar",
+        "side",
+        "cross_asset",
+    )
+    params: dict[str, dict[str, Any]] = {}
+    shift_bars: int = 0  # > 0 samples bar features this many bars early (feature-shift control)
+
+
 class LabelingConfig(FrozenModel):
     """Triple-barrier labeling and sample-weight settings."""
 
