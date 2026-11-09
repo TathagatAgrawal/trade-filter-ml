@@ -27,6 +27,7 @@ from trade_filter_ml.config import (
     project_root,
     resolve_path,
 )
+from trade_filter_ml.data.access import check_holdout_access
 from trade_filter_ml.dataset.build import pooled_dataset
 from trade_filter_ml.evaluation.stats import deflated_sharpe, pbo
 from trade_filter_ml.experiments.config import ExperimentConfig, VariantConfig, load_experiment
@@ -231,6 +232,9 @@ def run_experiment(
     synthetic = cfg.data != "real"
     if synthetic and cfg.final_run:
         raise ValueError("a final run must use real data")
+    if cfg.final_run:
+        # Refuse before touching any data, including the cleaning manifest.
+        check_holdout_access(True, project_root(), resolve_path(base.paths.preregistration_file))
     data_version = f"{cfg.data}-seed{cfg.synthetic.seed}" if synthetic else _real_data_version(base)
     context = RunContext.capture(
         data_version=data_version,
