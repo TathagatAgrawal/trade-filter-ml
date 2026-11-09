@@ -1,4 +1,4 @@
-.PHONY: install lint format typecheck test check data download clean-data validate-data synth events
+.PHONY: install lint format typecheck test check data download clean-data validate-data synth events label baseline
 
 install:
 	uv sync
@@ -36,3 +36,9 @@ synth:
 
 events:
 	uv run trade-filter-ml events
+
+label:
+	uv run trade-filter-ml label
+
+baseline:
+	uv run trade-filter-ml baseline

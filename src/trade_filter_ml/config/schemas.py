@@ -91,6 +91,13 @@ class DataConfig(FrozenModel):
         return utc(value)
 
 
+class BacktestConfig(FrozenModel):
+    """Position sizing shared by every filter so their results are comparable."""
+
+    risk_per_trade: float = 0.005  # fraction of capital lost if a full-size trade hits its stop
+    periods_per_year: int = 365  # daily P&L in a 24/7 market
+
+
 class BaseConfig(FrozenModel):
     """Project-wide settings shared by every pipeline stage."""
 
@@ -100,6 +107,7 @@ class BaseConfig(FrozenModel):
     holdout_period: Period
     data: DataConfig = DataConfig()
     costs: CostConfig = CostConfig()
+    backtest: BacktestConfig = BacktestConfig()
     compute: ComputeConfig = ComputeConfig()
     paths: PathsConfig = PathsConfig()
     seed: int = 42
@@ -131,7 +139,7 @@ class StrategyConfig(FrozenModel):
 class LabelingConfig(FrozenModel):
     """Triple-barrier labeling and sample-weight settings."""
 
-    backend: Literal["fynance", "reference"] = "fynance"
+    backend: Literal["fynance", "reference"] = "reference"
     atr_window: int = 14
     pt_mult: float = 1.5
     sl_mult: float = 1.5

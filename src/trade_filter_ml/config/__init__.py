@@ -11,6 +11,7 @@ from trade_filter_ml.config.loader import (
     resolve_path,
 )
 from trade_filter_ml.config.schemas import (
+    BacktestConfig,
     BaseConfig,
     ComputeConfig,
     CostConfig,
@@ -22,6 +23,7 @@ from trade_filter_ml.config.schemas import (
 )
 
 __all__ = [
+    "BacktestConfig",
     "BaseConfig",
     "ComputeConfig",
     "CostConfig",

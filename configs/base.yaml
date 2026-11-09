@@ -16,6 +16,9 @@ costs:
   fee_bps: 5.0
   slippage_bps: 2.0
   multiplier: 1.0  # set to 2.0 for the 2x-cost robustness check
+backtest:
+  risk_per_trade: 0.005  # capital lost if a full-size trade hits its stop; shared by every filter
+  periods_per_year: 365
 compute:
   device: auto  # auto | mps | cpu; only models that can use a GPU read this
   n_jobs: -1

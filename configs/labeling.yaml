@@ -1,5 +1,5 @@
 # Triple-barrier labels: symmetric ATR barriers plus a vertical barrier.
-backend: fynance  # fynance | reference
+backend: reference  # reference (path-aware, authoritative) | fynance (close-based cross-check)
 atr_window: 14
 pt_mult: 1.5
 sl_mult: 1.5

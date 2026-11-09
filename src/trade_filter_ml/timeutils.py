@@ -41,3 +41,11 @@ def in_period(
     """Return a boolean mask of ``times`` falling in the half-open interval ``[start, end)``."""
     index = ensure_utc(times)
     return np.asarray((index >= start) & (index < end))
+
+
+def position_of(times: pd.DatetimeIndex, t: pd.Timestamp) -> int:
+    """Return the integer position of ``t`` in sorted ``times``, raising if it is absent."""
+    i = int(times.searchsorted(t))
+    if i >= len(times) or times[i] != t:
+        raise KeyError(f"{t} not found in index")
+    return i
