@@ -6,13 +6,18 @@ This repository is a leakage-safe meta-labeling pipeline built to answer that qu
 
 ## Status
 
-Experiment-ready; no experiments have been run. Results tables will lead this README after the holdout run.
+Development-period experiments E1–E5 are done; the one-time holdout test has not been run. **Read the [experiment report](reports/experiment-report.md)** for the design, results and plots in plain language.
 
-| Done | Next |
-| --- | --- |
-| Data, strategies, labels, features, validation, model zoo, training, evaluation, tracking, experiment configs E1–E5, synthetic smoke test | Run E1–E5 on the dev period, fill in `final.yaml`, commit `preregistration.md`, run the holdout once |
+Headline (development period, Oct 2021 – Dec 2024 out of sample):
 
-Unfiltered dev baseline (reference labels, 1x costs): Donchian breakout −0.10 R per trade over 6,384 trades, Bollinger+RSI fade −0.16 R over 4,290. Gross of costs both are close to breakeven; costs are about 0.09 R per trade at ±1.5 ATR(14) barriers on hourly bars.
+| | Donchian breakout | Bollinger + RSI fade |
+| --- | --- | --- |
+| Unfiltered, average R per trade after costs | −0.108 | −0.165 |
+| Random-forest filter (top-ranked trades), change in R per trade, 95% interval | +0.053 (+0.031 to +0.080) | +0.043 (+0.012 to +0.077) |
+| LightGBM, Platt-calibrated, sized by confidence, change in R per trade | +0.129 (+0.077 to +0.178) | +0.057 (−0.033 to +0.144) |
+| Ranking skill (AUC, 0.5 = chance) | 0.53 | 0.51–0.53, not separable from the shuffled-label control |
+
+A small, real signal exists (mostly volatility, trend-vs-noise and volume at the moment of the signal) and it beats random filters of the same size, but it does not reliably make either strategy profitable. More tuning, more features and a pooled model did not help.
 
 ## Quickstart
 

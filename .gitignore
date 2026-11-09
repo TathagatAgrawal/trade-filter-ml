@@ -21,6 +21,9 @@ wheels/
 /mlflow.db
 /reports/*
 !/reports/.gitkeep
+!/reports/experiment-report.md
+!/reports/figures/
+!/reports/results/
 
 # Private notes
 design/project-brief.md

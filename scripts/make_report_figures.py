@@ -486,7 +486,8 @@ def fig_e4(e4: pd.DataFrame) -> pd.DataFrame:
                     ha="center",
                     va="center",
                     fontsize=8.5,
-                    color=INK,
+                    # White ink on the darkest third of the scale, where black text fades.
+                    color="#ffffff" if abs(grid.iloc[i, j]) > 0.6 * limit else INK,
                 )
         ax.set_xticks(range(3), dec_labels, fontsize=8.5)
         ax.set_yticks(range(3), ["no calibration", "Platt", "isotonic"])
@@ -544,7 +545,7 @@ def fig_e5(e5: pd.DataFrame) -> pd.DataFrame:
         ax.grid(axis="x", visible=False)
     axes[0].set_ylabel("change in average R per trade")
     axes[0].legend(loc="upper left")
-    fig.suptitle("E5: more tuning does not buy more lift", fontsize=11, fontweight="bold")
+    fig.suptitle("E5: more tuning trials give no consistent gain", fontsize=11, fontweight="bold")
     fig.tight_layout()
     save(fig, "fig11_e5_tuning_budget.png")
     return frame[
@@ -552,7 +553,6 @@ def fig_e5(e5: pd.DataFrame) -> pd.DataFrame:
             "scope",
             "metric",
             "trials",
-            "tuning_score",
             "cal_log_loss",
             "cal_auc",
             "expectancy_diff",
@@ -561,6 +561,44 @@ def fig_e5(e5: pd.DataFrame) -> pd.DataFrame:
             "coverage",
         ]
     ]
+
+
+def e5_inner_outer() -> pd.DataFrame:
+    """Return each E5 job's best inner-CV score next to the same metric out of sample."""
+    from sklearn.metrics import log_loss
+
+    from trade_filter_ml.tuning.search import precision_at_coverage
+
+    run = latest("e5_tuning_budget")
+    rows = []
+    for key in STRATEGIES:
+        for metric in ("log_loss", "precision_at_coverage"):
+            for trials in (25, 100, 300):
+                variant = f"tuning_metric={metric}_n_trials={trials}"
+                values = pd.read_csv(run / f"trials_{key}_{variant}.csv")["value"].dropna()
+                inner = values.min() if metric == "log_loss" else values.max()
+                rows_ = oos(key, run, variant)
+                y, p, w = (
+                    rows_["label"].to_numpy(),
+                    rows_["proba_raw"].to_numpy(),
+                    rows_["weight"].to_numpy(),
+                )
+                outer = (
+                    log_loss(y, np.clip(p, 1e-7, 1 - 1e-7), sample_weight=w)
+                    if metric == "log_loss"
+                    else precision_at_coverage(y, p, w, 0.5)
+                )
+                rows.append(
+                    {
+                        "strategy": key,
+                        "objective": metric,
+                        "trials": trials,
+                        "inner_best": inner,
+                        "outer": outer,
+                        "gap": outer - inner,
+                    }
+                )
+    return pd.DataFrame(rows)
 
 
 def copy_results(names: list[str]) -> None:
@@ -585,6 +623,7 @@ if __name__ == "__main__":
         fig_e4(summary("e4_decision_rule"))
     if (RUNS / "e5_tuning_budget").exists():
         print(fig_e5(summary("e5_tuning_budget")).round(4).to_string(index=False))
+        print(e5_inner_outer().round(4).to_string(index=False))
     names = [p.name for p in sorted(RUNS.iterdir()) if p.name.startswith("e")]
     copy_results(names)
     print("figures:", sorted(p.name for p in FIGURES.glob("*.png")))
