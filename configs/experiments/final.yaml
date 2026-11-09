@@ -1,20 +1,23 @@
-# FINAL RUN: touches the holdout once. Fill in from E1-E5, write and commit preregistration.md
-# (see design/preregistration-template.md), then run with a clean tree:
+# FINAL RUN: touches the holdout once. Frozen from E1-E5 (see reports/experiment-report.md, section 7)
+# and pre-registered in preregistration.md. Run with a clean tree:
 #   uv run trade-filter-ml run configs/experiments/final.yaml
 # The runner refuses holdout data unless preregistration.md is committed and the tree is clean.
 name: final
 description: >-
-  Frozen recipe from E1-E5, walked forward through the holdout (Jan 2025 - Oct 2026) for the
-  two development strategies and the held-out EMA crossover. Run once.
+  Frozen recipe from E1-E5 (LightGBM, all 44 features, one model per strategy, Platt calibration,
+  confidence-based sizing, log-loss tuning with 100 trials), walked forward quarterly through the
+  holdout (Jan 2025 - Oct 2026) for the two development strategies and the held-out EMA crossover.
+  Run once.
 final_run: true
 strategies: [donchian, bb_rsi, ema_cross]
 variants:
-  - {name: final, model: lightgbm}  # TODO: model, feature_groups, scope from E1-E3
-tuning: {n_trials: 100, metric: log_loss, splitter: {name: purged_kfold, n_splits: 5, embargo: 48h}}  # TODO: from E5
+  - {name: final, model: lightgbm, scope: per_strategy}
+tuning: {n_trials: 100, metric: log_loss, splitter: {name: purged_kfold, n_splits: 5, embargo: 48h}}
 training:
   splitter: {name: walk_forward, retrain_freq: QS, embargo: 48h, min_train_events: 500}
-  calibrator: isotonic  # TODO: from E4
-  decision: {name: top_quantile, coverage: 0.5}  # TODO: from E4
+  calibration_fraction: 0.2
+  calibrator: platt
+  decision: {name: linear_size, p_low: 0.5, p_high: 0.65}
 cpcv: {name: cpcv, n_splits: 6, n_test_groups: 2, embargo: 48h}
 criteria:
   random_percentile_min: 95
