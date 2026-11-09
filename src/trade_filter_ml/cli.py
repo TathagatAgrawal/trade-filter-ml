@@ -126,6 +126,53 @@ def validate_data() -> None:
 
 
 @app.command()
+def events() -> None:
+    """Build dev-period events for every development strategy and write count reports."""
+    import pandas as pd
+
+    from trade_filter_ml.artifacts import artifact_path, write_artifact
+    from trade_filter_ml.data.access import check_strategy_access, data_version, load_bars
+    from trade_filter_ml.events.build import build_events
+    from trade_filter_ml.events.summary import strategy_totals, to_markdown
+
+    cfg = load_base_config()
+    labeling = load_labeling_config()
+    bars = load_bars(cfg, "dev")
+    version = data_version(cfg)
+    derived = resolve_path(cfg.paths.derived_dir)
+    frames = []
+    for name, strategy_cfg in load_strategy_configs().items():
+        if strategy_cfg.held_out:
+            typer.echo(f"{name}: held out, skipped")
+            continue
+        check_strategy_access(strategy_cfg, final_run=False)
+        built = build_events(
+            bars,
+            strategy_cfg,
+            atr_window=labeling.atr_window,
+            bar=cfg.bar,
+            start=cfg.dev_period.start,
+            end=cfg.dev_period.end,
+        )
+        payload = {
+            "strategy": strategy_cfg.model_dump(mode="json"),
+            "atr_window": labeling.atr_window,
+            "data_version": version,
+            "period": "dev",
+            "start": cfg.dev_period.start,
+            "end": cfg.dev_period.end,
+        }
+        path = write_artifact(built, artifact_path(derived, "events", name, payload), payload)
+        typer.echo(f"{name}: {len(built)} events -> {path}")
+        frames.append(built)
+    combined = pd.concat(frames, ignore_index=True)
+    out = resolve_path(cfg.paths.reports_dir) / "events"
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "dev_counts.md").write_text(to_markdown(combined, "Dev-period signal events"))
+    typer.echo(strategy_totals(combined).to_string())
+
+
+@app.command()
 def synth(
     world: Annotated[str, typer.Option(help="null or planted")] = "planted",
     out: Annotated[Path | None, typer.Option(help="Output directory")] = None,

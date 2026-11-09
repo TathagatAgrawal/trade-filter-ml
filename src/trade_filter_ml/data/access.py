@@ -12,6 +12,7 @@ which serves only as indicator warm-up. Events whose labels would need bars past
 dropped downstream rather than labeled with holdout data.
 """
 
+import json
 import logging
 import subprocess
 from dataclasses import dataclass
@@ -21,7 +22,7 @@ from typing import Literal
 import pandas as pd
 
 from trade_filter_ml.config import BaseConfig, StrategyConfig, project_root, resolve_path
-from trade_filter_ml.data.clean import bars_path
+from trade_filter_ml.data.clean import bars_path, manifest_path
 from trade_filter_ml.data.schema import validate_bars_schema
 
 log = logging.getLogger(__name__)
@@ -75,6 +76,14 @@ def check_strategy_access(strategy: StrategyConfig, final_run: bool) -> None:
     """Raise if a held-out strategy is requested outside a final run."""
     if strategy.held_out and not final_run:
         raise DataAccessError(f"strategy {strategy.name!r} is held out until the final run")
+
+
+def data_version(cfg: BaseConfig) -> str:
+    """Return the version id of the cleaned data, from the cleaning manifest."""
+    path = manifest_path(resolve_path(cfg.paths.clean_dir))
+    if not path.exists():
+        raise FileNotFoundError(f"{path} not found; run `trade-filter-ml clean` first")
+    return str(json.loads(path.read_text())["data_version"])
 
 
 def read_bars_unguarded(cfg: BaseConfig) -> pd.DataFrame:

@@ -1,4 +1,4 @@
-"""Download Binance spot kline archives from data.binance.vision, verified against published checksums.
+"""Download Binance spot kline archives from data.binance.vision, verified by published checksums.
 
 Raw archives are stored unchanged under ``<raw_dir>/binance/spot/klines/<SYMBOL>/<interval>/``.
 Downloads are idempotent: a file that is present and matches its checksum is never fetched again.
@@ -158,7 +158,9 @@ def fetch(client: httpx.Client, file: KlineFile, raw_dir: Path) -> FetchResult:
     return FetchResult(file, "downloaded")
 
 
-def daily_files(symbol: str, interval: str, month: pd.Timestamp, end: pd.Timestamp) -> list[KlineFile]:
+def daily_files(
+    symbol: str, interval: str, month: pd.Timestamp, end: pd.Timestamp
+) -> list[KlineFile]:
     """Return daily archives covering ``month`` up to ``end`` (exclusive) and yesterday at most."""
     yesterday = pd.Timestamp.now(tz="UTC").normalize() - pd.Timedelta(days=1)
     month_end = month + pd.offsets.MonthBegin(1)
@@ -193,7 +195,9 @@ def download(
                 for r in results
                 if r.status == "unavailable"
                 and now - pd.Timestamp(r.file.key + "-01", tz="UTC") < DAILY_FALLBACK_WINDOW
-                for d in daily_files(r.file.symbol, interval, pd.Timestamp(r.file.key, tz="UTC"), end)
+                for d in daily_files(
+                    r.file.symbol, interval, pd.Timestamp(r.file.key, tz="UTC"), end
+                )
             ]
             results += list(pool.map(lambda f: fetch(http, f, raw_dir), fallback))
     finally:

@@ -60,9 +60,15 @@ class QualityReport:
 
     def to_markdown(self) -> str:
         """Render the report as a Markdown document."""
-        lines = [f"# Data quality: {self.label}", "", f"Status: {'OK' if self.ok else 'ERRORS'}", ""]
+        lines = [
+            f"# Data quality: {self.label}",
+            "",
+            f"Status: {'OK' if self.ok else 'ERRORS'}",
+            "",
+        ]
         lines += [
-            "| Symbol | Bars | First | Last | Filled | Longest gap | Zero volume | Extreme returns |",
+            "| Symbol | Bars | First | Last | Filled | Longest gap | Zero volume | Extreme returns "
+            "|",
             "| --- | --- | --- | --- | --- | --- | --- | --- |",
         ]
         lines += [
@@ -72,7 +78,9 @@ class QualityReport:
         ]
         if self.issues:
             lines += ["", "## Issues", ""]
-            lines += [f"- **{i.severity}** `{i.symbol}` {i.check}: {i.message}" for i in self.issues]
+            lines += [
+                f"- **{i.severity}** `{i.symbol}` {i.check}: {i.message}" for i in self.issues
+            ]
         return "\n".join(lines) + "\n"
 
 

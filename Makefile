@@ -1,4 +1,4 @@
-.PHONY: install lint format typecheck test check data download clean-data validate-data synth
+.PHONY: install lint format typecheck test check data download clean-data validate-data synth events
 
 install:
 	uv sync
@@ -33,3 +33,6 @@ data: download clean-data validate-data
 synth:
 	uv run trade-filter-ml synth --world null
 	uv run trade-filter-ml synth --world planted
+
+events:
+	uv run trade-filter-ml events

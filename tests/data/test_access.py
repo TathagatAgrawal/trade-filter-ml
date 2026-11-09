@@ -32,7 +32,18 @@ def project(tmp_path: Path, tmp_config: BaseConfig, monkeypatch: pytest.MonkeyPa
     generate(synthetic).bars.to_parquet(path, index=False)
     (tmp_path / ".gitignore").write_text("clean/\n")
     git(tmp_path, "init", "-q")
-    git(tmp_path, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init")
+    git(
+        tmp_path,
+        "-c",
+        "user.email=t@t",
+        "-c",
+        "user.name=t",
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "init",
+    )
     access.ACCESS_LOG.clear()
     return tmp_path
 

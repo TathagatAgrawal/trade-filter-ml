@@ -6,6 +6,8 @@ import zipfile
 from collections.abc import Iterable
 from pathlib import Path
 
+import pandas as pd
+
 HOUR_MS = 3_600_000
 
 
@@ -52,3 +54,36 @@ def write_archive(path: Path, rows: Iterable[list[str]], header: bool = False) -
     digest = hashlib.sha256(data).hexdigest()
     path.with_name(path.name + ".CHECKSUM").write_text(f"{digest}  {path.name}\n")
     return path
+
+
+def make_bars(
+    closes: list[float],
+    *,
+    spread: float = 1.0,
+    symbol: str = "TESTUSDT",
+    start: str = "2024-01-01",
+) -> pd.DataFrame:
+    """Return contract-conforming hourly bars: open = previous close, high/low = close ± spread."""
+    import numpy as np
+
+    from trade_filter_ml.data.schema import BAR_COLUMNS, TIME_DTYPE
+
+    close = np.asarray(closes, dtype=float)
+    open_ = np.concatenate([[close[0]], close[:-1]])
+    n = len(close)
+    return pd.DataFrame(
+        {
+            "symbol": symbol,
+            "open_time": pd.date_range(start, periods=n, freq="h", tz="UTC").astype(TIME_DTYPE),
+            "open": open_,
+            "high": np.maximum(close, open_) + spread,
+            "low": np.minimum(close, open_) - spread,
+            "close": close,
+            "volume": 10.0,
+            "quote_volume": 10.0 * close,
+            "taker_buy_base": 5.0,
+            "taker_buy_quote": 5.0 * close,
+            "n_trades": 10,
+            "is_filled": False,
+        }
+    )[list(BAR_COLUMNS)]
