@@ -1,0 +1,12 @@
+# Tier 3: small MLP reference point (PyTorch, MPS when available).
+name: mlp
+params:
+  max_epochs: 200
+  batch_size: 256
+  seed: 42
+search_space:
+  hidden: {type: int, low: 16, high: 128, log: true}
+  layers: {type: int, low: 1, high: 3}
+  dropout: {type: float, low: 0.0, high: 0.5}
+  weight_decay: {type: float, low: 0.00001, high: 0.1, log: true}
+  lr: {type: float, low: 0.0001, high: 0.01, log: true}

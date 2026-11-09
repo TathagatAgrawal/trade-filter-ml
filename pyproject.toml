@@ -52,6 +52,8 @@ extend-exclude = ["*.md"]
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "N", "SIM", "NPY", "PD", "RUF", "D"]
 ignore = ["D203", "D213"]
+# scikit-learn convention: X is the feature matrix.
+pep8-naming = { ignore-names = ["X", "X_*"] }
 # Math symbols used deliberately in formula docstrings.
 allowed-confusables = ["×", "−", "±"]
 

@@ -13,6 +13,7 @@ from trade_filter_ml.config.schemas import (
     BaseConfig,
     FeatureConfig,
     LabelingConfig,
+    ModelConfig,
     StrategyConfig,
 )
 
@@ -66,6 +67,13 @@ def load_labeling_config(path: Path | None = None) -> LabelingConfig:
 def load_feature_config(path: Path | None = None) -> FeatureConfig:
     """Load ``configs/features.yaml`` (or ``path``)."""
     return load_model(FeatureConfig, path or configs_dir() / "features.yaml")
+
+
+def load_model_configs(directory: Path | None = None) -> dict[str, ModelConfig]:
+    """Load every ``*.yaml`` in ``configs/models/``, keyed by model name."""
+    directory = directory or configs_dir() / "models"
+    configs = [load_model(ModelConfig, p) for p in sorted(directory.glob("*.yaml"))]
+    return {c.name: c for c in configs}
 
 
 def load_strategy_configs(directory: Path | None = None) -> dict[str, StrategyConfig]:

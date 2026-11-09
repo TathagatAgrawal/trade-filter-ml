@@ -1,0 +1,2 @@
+# Tier 0 floor: always predicts the weighted training base rate.
+name: constant

@@ -1,0 +1,7 @@
+# Tier 0: L1-regularized logistic regression (sparse; shows how much signal is linear).
+name: logreg_l1
+params:
+  max_iter: 5000
+  random_state: 42  # saga is stochastic
+search_space:
+  C: {type: float, low: 0.001, high: 10.0, log: true}

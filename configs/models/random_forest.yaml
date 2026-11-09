@@ -1,0 +1,10 @@
+# Tier 1: bagged trees, AFML-style. max_samples is set to the training rows' mean uniqueness.
+name: random_forest
+params:
+  n_estimators: 500
+  max_samples: mean_uniqueness
+  random_state: 42
+search_space:
+  min_samples_leaf: {type: int, low: 20, high: 400, log: true}
+  max_features: {type: categorical, choices: [sqrt, 0.2, 0.4]}
+  max_depth: {type: int, low: 3, high: 12}

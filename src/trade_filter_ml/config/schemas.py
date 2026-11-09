@@ -165,3 +165,55 @@ class LabelingConfig(FrozenModel):
     vertical_bars: int = 48
     tie_rule: Literal["stop_first", "target_first"] = "stop_first"
     weight_by_return: bool = False
+
+
+class SplitterConfig(FrozenModel):
+    """Cross-validation splitter: purged K-fold, CPCV or calendar walk-forward."""
+
+    name: Literal["purged_kfold", "cpcv", "walk_forward"] = "purged_kfold"
+    n_splits: int = 5
+    n_test_groups: int = 2  # CPCV only
+    embargo: str = "48h"  # about the vertical barrier
+    retrain_freq: str = "QS"  # walk-forward only: quarterly retraining
+    first_test_start: str | None = None  # walk-forward only; default one year after the first event
+    min_train_events: int = 500
+
+
+class ModelConfig(FrozenModel):
+    """One model family: registry name, fixed parameters and Optuna search space."""
+
+    name: str
+    params: dict[str, Any] = {}
+    # name -> {"type": "float"|"int"|"categorical", "low", "high", "log", "choices"}
+    search_space: dict[str, dict[str, Any]] = {}
+
+
+class DecisionConfig(FrozenModel):
+    """How calibrated probabilities become take/skip decisions and position sizes."""
+
+    name: Literal["fixed_threshold", "top_quantile", "linear_size"] = "fixed_threshold"
+    threshold: float = 0.5  # fixed_threshold
+    coverage: float = 0.5  # top_quantile: share of signals to take
+    p_low: float = 0.5  # linear_size: size 0 at or below
+    p_high: float = 0.65  # linear_size: full size at or above
+
+
+class TrainingConfig(FrozenModel):
+    """Walk-forward training: splitter, calibration slice, calibrator, decision rule."""
+
+    splitter: SplitterConfig = SplitterConfig(name="walk_forward")
+    calibration_fraction: float = 0.2
+    calibrator: Literal["none", "platt", "isotonic"] = "isotonic"
+    decision: DecisionConfig = DecisionConfig()
+    early_stopping_rounds: int = 50
+    scope: Literal["per_strategy", "pooled"] = "per_strategy"
+
+
+class TuningConfig(FrozenModel):
+    """Inner-loop hyperparameter search."""
+
+    n_trials: int = 100
+    metric: Literal["log_loss", "precision_at_coverage"] = "log_loss"
+    coverage: float = 0.5  # for precision_at_coverage
+    splitter: SplitterConfig = SplitterConfig(name="purged_kfold")
+    seed: int = 42

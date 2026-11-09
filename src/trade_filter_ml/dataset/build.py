@@ -11,7 +11,8 @@ import pandas as pd
 import pandera.pandas as pa
 
 from trade_filter_ml.data.schema import TIME_DTYPE
-from trade_filter_ml.features.build import feature_columns
+from trade_filter_ml.features.build import SEPARATOR, feature_columns
+from trade_filter_ml.labeling.weights import average_uniqueness, sample_weights
 
 META_COLUMNS = (
     "event_id",
@@ -67,6 +68,26 @@ def build_dataset(
     table[features_only] = table[features_only].astype(float).replace([np.inf, -np.inf], np.nan)
     table = table[[*META_COLUMNS, *features_only]].sort_values("signal_time", ignore_index=True)
     return DATASET_SCHEMA.validate(table)
+
+
+def pooled_dataset(
+    tables: dict[str, pd.DataFrame], bar: pd.Timedelta, *, by_return: bool = False
+) -> pd.DataFrame:
+    """Stack per-strategy datasets for one pooled model (experiment E3).
+
+    Uniqueness and weights are recomputed over the pooled events, because trades of different
+    strategies overlap too; a one-hot ``strategy__is_<name>`` feature identifies each row's rule.
+    Strategy-specific signal features are missing for the other strategies' rows.
+    """
+    pooled = pd.concat(tables.values(), ignore_index=True)
+    pooled = pooled.sort_values(["signal_time", "event_id"], ignore_index=True)
+    pooled["uniqueness"] = average_uniqueness(pooled["t0"], pooled["t1"], bar)
+    pooled["weight"] = sample_weights(
+        pooled["uniqueness"].to_numpy(), pooled["net_return"].to_numpy(), by_return=by_return
+    )
+    for name in sorted(tables):
+        pooled[f"strategy{SEPARATOR}is_{name}"] = (pooled["strategy"] == name).astype(float)
+    return DATASET_SCHEMA.validate(pooled)
 
 
 def dataset_summary(table: pd.DataFrame) -> dict[str, float]:

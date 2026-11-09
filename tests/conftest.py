@@ -1,9 +1,8 @@
 """Shared pytest fixtures."""
 
 import os
+import subprocess
 import sys
-import traceback
-import warnings
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -11,40 +10,32 @@ import pytest
 
 from trade_filter_ml.config import BaseConfig, PathsConfig, Period
 
+# Set in the child interpreter that runs an isolated test, so the test runs normally there.
+ISOLATED_CHILD_ENV = "TFML_ISOLATED_CHILD"
+
 
 @pytest.hookimpl(tryfirst=True)
 def pytest_pyfunc_call(pyfuncitem: pytest.Function) -> bool | None:
-    """Run ``@pytest.mark.isolated`` test functions in a forked child process.
+    """Run ``@pytest.mark.isolated`` tests in a fresh Python interpreter.
 
-    Fixtures are built in the parent; only the test body runs in the child, so anything it
-    imports (torch, via fynance or the MLP) never reaches the main pytest process. A failure in
-    the child is reported with its traceback; a crash is reported with its exit status.
+    Anything the test imports (torch, via fynance or the MLP) then never reaches the main pytest
+    process, where it would break LightGBM. A fresh interpreter rather than ``fork``: on macOS a
+    forked child of a process that has loaded system frameworks aborts as soon as it touches Metal
+    (``torch.backends.mps.is_available()``). The child's output is attached to any failure.
     """
-    if pyfuncitem.get_closest_marker("isolated") is None:
+    if pyfuncitem.get_closest_marker("isolated") is None or os.environ.get(ISOLATED_CHILD_ENV):
         return None
-    kwargs = {name: pyfuncitem.funcargs[name] for name in pyfuncitem._fixtureinfo.argnames}
-    read_fd, write_fd = os.pipe()
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", DeprecationWarning)  # fork in a multi-threaded process
-        pid = os.fork()
-    if pid == 0:
-        os.close(read_fd)
-        try:
-            pyfuncitem.obj(**kwargs)
-            error = ""
-        except BaseException:
-            error = traceback.format_exc()
-        with os.fdopen(write_fd, "w") as fh:
-            fh.write(error)
-        os._exit(0)
-    os.close(write_fd)
-    with os.fdopen(read_fd) as fh:
-        error = fh.read()
-    _, status = os.waitpid(pid, 0)
-    if error:
-        pytest.fail(f"isolated test failed in its child process:\n{error}", pytrace=False)
-    if status != 0:
-        pytest.fail(f"isolated test's child process crashed (wait status {status})", pytrace=False)
+    result = subprocess.run(
+        [sys.executable, "-m", "pytest", pyfuncitem.nodeid, "-q", "-p", "no:cacheprovider"],
+        cwd=pyfuncitem.config.rootpath,
+        env={**os.environ, ISOLATED_CHILD_ENV: "1"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        output = (result.stdout + result.stderr)[-6000:]
+        pytest.fail(f"isolated test failed in its child interpreter:\n{output}", pytrace=False)
     return True
 
 
@@ -55,7 +46,7 @@ def _torch_stays_out_of_the_main_process() -> Iterator[None]:
     Tests of torch-dependent code (fynance labeling, the MLP) must be marked
     ``@pytest.mark.isolated`` so torch only ever loads in a throwaway child process.
     """
-    loaded_before = "torch" in sys.modules
+    loaded_before = "torch" in sys.modules or bool(os.environ.get(ISOLATED_CHILD_ENV))
     yield
     if not loaded_before and "torch" in sys.modules:
         pytest.fail("test imported torch in the main pytest process; mark it @pytest.mark.isolated")
