@@ -27,6 +27,7 @@ SUMMARY_COLUMNS = (
     "feature_shift_auc",
     "cpcv_path_share",
     "deflated_sharpe",
+    "tuning_score",
     "n_trials",
 )
 

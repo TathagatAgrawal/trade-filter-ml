@@ -64,7 +64,17 @@ def test_decisions_filter_and_size_trades() -> None:
     )
     ledger = build_ledger(events, labels, decisions, "ml")
     assert list(ledger["event_id"]) == ["a", "c"]
-    assert trade_metrics(ledger)["expectancy_r"] == pytest.approx((1.0 + 1.0) / 2)
+    # Per unit of risk: (1 x 1 R + 0.5 x 2 R) / (1 + 0.5).
+    assert trade_metrics(ledger)["expectancy_r"] == pytest.approx(2.0 / 1.5)
+
+
+def test_uniform_downsizing_does_not_change_expectancy() -> None:
+    """Halving every position leaves per-trade metrics unchanged (no fake lift from sizing)."""
+    events, labels = toy()
+    full = build_ledger(events, labels, unfiltered_decisions(events), "all")
+    half = full.assign(size=0.5)
+    for key in ("expectancy_r", "win_rate", "avg_win_r", "avg_loss_r", "profit_factor"):
+        assert trade_metrics(half)[key] == pytest.approx(trade_metrics(full)[key])
 
 
 def test_daily_pnl_books_at_exit_day() -> None:

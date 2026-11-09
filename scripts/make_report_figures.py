@@ -369,8 +369,8 @@ def two_series_intervals(
             markeredgewidth=1.5,
             label=name,
         )
-        for yi, e in zip(y + offset, values[:, 0], strict=True):
-            ax.text(e, yi + 0.12, f"{e:+.3f}", ha="center", va="bottom", fontsize=8, color=INK_2)
+        for yi, e, hi in zip(y + offset, values[:, 0], values[:, 2], strict=True):
+            ax.text(hi + 0.002, yi, f"{e:+.3f}", ha="left", va="center", fontsize=8, color=INK_2)
     ax.axvline(0, color=MUTED, linewidth=1, linestyle="--")
     ax.set_yticks(y, labels)
     ax.grid(axis="y", visible=False)
@@ -401,7 +401,7 @@ def fig_e2(e2: pd.DataFrame) -> None:
         ],
     )
     ax.set_xlabel("change in average R per trade vs taking every trade")
-    ax.legend(loc="lower right")
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.16), ncol=2)
     ax.set_title("E2: lift as feature groups are added one step at a time (LightGBM)")
     save(fig, "fig8_e2_feature_groups.png")
 
@@ -432,7 +432,7 @@ def fig_e3() -> pd.DataFrame:
         ],
     )
     ax.set_xlabel("change in average R per trade vs taking every trade")
-    ax.legend(loc="lower right")
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.3), ncol=2)
     ax.set_title("E3: separate models vs one model shared by both strategies")
     save(fig, "fig9_e3_scope.png")
     return pd.DataFrame(

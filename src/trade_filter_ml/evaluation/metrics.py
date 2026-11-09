@@ -9,18 +9,31 @@ import pandas as pd
 from trade_filter_ml.backtest.ledger import equity_curve, max_drawdown
 
 
+def _weighted_mean(values: np.ndarray, weights: np.ndarray) -> float:
+    """Return the weighted mean, or NaN when the weights sum to zero."""
+    total = weights.sum()
+    return float((values * weights).sum() / total) if total > 0 else float("nan")
+
+
 def trade_metrics(ledger: pd.DataFrame, n_signals: int | None = None) -> dict[str, float]:
-    """Return trade count, win rate, average win/loss and expectancy in R, and profit factor."""
-    r = ledger["r_multiple"].to_numpy() * ledger["size"].to_numpy()
-    wins, losses = r[r > 0], r[r <= 0]
-    gross_loss = -losses.sum()
+    """Return trade count, win rate, average win/loss and expectancy in R, and profit factor.
+
+    Everything is per unit of risk taken: each trade counts in proportion to its ``size``, so
+    scaling every position by the same factor leaves the metrics unchanged (an unweighted mean of
+    ``size × R`` would drift toward zero as sizes shrink and look like skill).
+    """
+    r = ledger["r_multiple"].to_numpy(dtype=float)
+    size = ledger["size"].to_numpy(dtype=float)
+    win = r > 0
+    gross_win = (r * size)[win].sum()
+    gross_loss = -(r * size)[~win].sum()
     metrics = {
         "trades": float(len(r)),
-        "win_rate": float(np.mean(r > 0)) if len(r) else float("nan"),
-        "avg_win_r": float(wins.mean()) if len(wins) else float("nan"),
-        "avg_loss_r": float(losses.mean()) if len(losses) else float("nan"),
-        "expectancy_r": float(r.mean()) if len(r) else float("nan"),
-        "profit_factor": float(wins.sum() / gross_loss) if gross_loss > 0 else float("inf"),
+        "win_rate": _weighted_mean(win.astype(float), size),
+        "avg_win_r": _weighted_mean(r[win], size[win]),
+        "avg_loss_r": _weighted_mean(r[~win], size[~win]),
+        "expectancy_r": _weighted_mean(r, size),
+        "profit_factor": float(gross_win / gross_loss) if gross_loss > 0 else float("inf"),
     }
     if n_signals:
         metrics["coverage"] = len(r) / n_signals
