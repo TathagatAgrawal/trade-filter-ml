@@ -1,6 +1,9 @@
 """Command-line entry point (``trade-filter-ml``); pipeline commands are added per phase."""
 
 import json
+import logging
+from pathlib import Path
+from typing import Annotated
 
 import typer
 
@@ -10,9 +13,19 @@ from trade_filter_ml.config import (
     load_base_config,
     load_labeling_config,
     load_strategy_configs,
+    resolve_path,
 )
 
 app = typer.Typer(help="Meta-labeling pipeline for deterministic trading strategies.")
+
+
+@app.callback()
+def main(verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False) -> None:
+    """Configure logging for every command."""
+    logging.basicConfig(
+        level=logging.INFO if verbose else logging.WARNING,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
 
 
 @app.command()
@@ -35,3 +48,96 @@ def show_config() -> None:
     for title, cfg in sections.items():
         typer.echo(f"# {title} [{config_hash(cfg)}]")
         typer.echo(json.dumps(cfg.model_dump(mode="json"), indent=2))
+
+
+@app.command()
+def download() -> None:
+    """Download raw Binance kline archives for all symbols, through the holdout end."""
+    from trade_filter_ml.data.binance import download as run_download
+
+    cfg = load_base_config()
+    report = run_download(
+        cfg.symbols,
+        cfg.bar_size,
+        cfg.data.download_start,
+        cfg.holdout_period.end,
+        resolve_path(cfg.paths.raw_dir),
+        max_workers=cfg.data.max_workers,
+    )
+    typer.echo(
+        f"downloaded={report.count('downloaded')} cached={report.count('cached')} "
+        f"unavailable={report.count('unavailable')}"
+    )
+    for f in report.unavailable():
+        typer.echo(f"  unavailable: {f.frequency} {f.filename}")
+
+
+@app.command()
+def clean(force: Annotated[bool, typer.Option(help="Rebuild an existing version")] = False) -> None:
+    """Clean raw archives into versioned bars Parquet with a manifest."""
+    from trade_filter_ml.data.clean import clean as run_clean
+
+    cfg = load_base_config()
+    manifest = run_clean(
+        cfg.symbols,
+        cfg.bar_size,
+        resolve_path(cfg.paths.raw_dir),
+        resolve_path(cfg.paths.clean_dir),
+        force=force,
+    )
+    typer.echo(f"data_version={manifest['data_version']} rows={manifest['n_rows']}")
+    for s in manifest["symbols"]:
+        typer.echo(
+            f"  {s['symbol']}: {s['first_open_time']} .. {s['last_open_time']} "
+            f"filled={s['n_filled']} dup={s['n_exact_duplicates']} "
+            f"conflicts={s['n_conflicting_duplicates']}"
+        )
+
+
+@app.command("validate-data")
+def validate_data() -> None:
+    """Write data-quality reports for the dev and holdout periods; exit 1 on errors."""
+    from trade_filter_ml.data.access import read_bars_unguarded
+    from trade_filter_ml.data.validate import validate_bars, write_report
+
+    cfg = load_base_config()
+    bars = read_bars_unguarded(cfg)
+    out_dir = resolve_path(cfg.paths.reports_dir) / "data_quality"
+    periods = {
+        "dev": (cfg.dev_period, True),
+        "holdout": (cfg.holdout_period, False),
+    }
+    failed = False
+    for label, (period, detail) in periods.items():
+        mask = (bars["open_time"] >= period.start) & (bars["open_time"] < period.end)
+        report = validate_bars(
+            bars[mask],
+            cfg.bar,
+            label=label,
+            outlier_log_return=cfg.data.outlier_log_return,
+            detail=detail,
+        )
+        _, md_path = write_report(report, out_dir)
+        n_warn = sum(i.severity == "warning" for i in report.issues)
+        typer.echo(f"{label}: {'OK' if report.ok else 'ERRORS'} ({n_warn} warnings) -> {md_path}")
+        failed |= not report.ok
+    if failed:
+        raise typer.Exit(code=1)
+
+
+@app.command()
+def synth(
+    world: Annotated[str, typer.Option(help="null or planted")] = "planted",
+    out: Annotated[Path | None, typer.Option(help="Output directory")] = None,
+) -> None:
+    """Generate a synthetic market and write its bars and ground-truth regimes."""
+    from trade_filter_ml.synthetic import SyntheticConfig, generate
+
+    if world not in ("null", "planted"):
+        raise typer.BadParameter("world must be 'null' or 'planted'")
+    data = generate(SyntheticConfig(world=world))  # type: ignore[arg-type]
+    out_dir = out or resolve_path(Path("data/synthetic") / world)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    data.bars.to_parquet(out_dir / "bars_1h.parquet", index=False)
+    data.regimes.to_frame().to_parquet(out_dir / "regimes.parquet")
+    typer.echo(f"wrote {len(data.bars)} bars to {out_dir}")

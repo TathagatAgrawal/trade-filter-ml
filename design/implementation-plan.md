@@ -85,25 +85,25 @@ trade-filter-ml/
 
 Stages communicate only through these tables. Each has a pydantic or pandera schema checked on write and on read, so a contract violation fails loudly at the boundary that caused it.
 
-**Bars** (`data/clean/v{N}/bars_1h.parquet`), one row per `(symbol, open_time)`:
+**Bars** (`data/clean/v{N}/bars_1h.parquet`), one row per `(symbol, open_time)`: Timestamps are microsecond precision, the pandas 3 default.
 
 | Column | Type | Notes |
 | --- | --- | --- |
-| `symbol` | category | e.g. `BTCUSDT` |
-| `open_time` | datetime64[ns, UTC] | bar index; close time is `open_time + bar_size` |
+| `symbol` | str | e.g. `BTCUSDT` (plain strings: categoricals complicate concatenation across stages) |
+| `open_time` | datetime64[us, UTC] | bar index; close time is `open_time + bar_size` |
 | `open`, `high`, `low`, `close` | float64 | |
 | `volume`, `quote_volume` | float64 | |
 | `taker_buy_base`, `taker_buy_quote` | float64 | needed for taker-buy ratio |
 | `n_trades` | int64 | |
-| `is_filled` | bool | true if the bar was synthesized to fill a gap (excluded from signals) |
+| `is_filled` | bool | true if the bar was synthesized to fill a gap (excluded from signals, as are real bars with zero volume, which mark the start of exchange halts) |
 
 **Events** (`derived/events/...`), one row per primary signal:
 
 | Column | Type | Notes |
 | --- | --- | --- |
 | `event_id` | str | deterministic hash of `(strategy, symbol, signal_time)` |
-| `strategy` | category | registry name |
-| `symbol` | category | |
+| `strategy` | str | registry name |
+| `symbol` | str | |
 | `signal_time` | datetime UTC | open time of the bar whose close generated the signal |
 | `t0` | datetime UTC | entry time = open time of the next bar |
 | `side` | int8 | +1 long, −1 short; comes from the strategy, never predicted |

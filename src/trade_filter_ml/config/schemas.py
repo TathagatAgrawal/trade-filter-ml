@@ -74,6 +74,23 @@ class ComputeConfig(FrozenModel):
     parallel_folds: int = 1
 
 
+class DataConfig(FrozenModel):
+    """Raw data source and download/cleaning settings."""
+
+    source: Literal["binance_spot"] = "binance_spot"
+    download_start: pd.Timestamp = utc("2020-08-01")
+    max_workers: int = 8
+    outlier_log_return: float = 0.25
+
+    model_config = ConfigDict(frozen=True, extra="forbid", arbitrary_types_allowed=True)
+
+    @field_validator("download_start", mode="before")
+    @classmethod
+    def _to_utc(cls, value: Any) -> pd.Timestamp:
+        """Parse the download start as a UTC timestamp."""
+        return utc(value)
+
+
 class BaseConfig(FrozenModel):
     """Project-wide settings shared by every pipeline stage."""
 
@@ -81,6 +98,7 @@ class BaseConfig(FrozenModel):
     bar_size: str = "1h"
     dev_period: Period
     holdout_period: Period
+    data: DataConfig = DataConfig()
     costs: CostConfig = CostConfig()
     compute: ComputeConfig = ComputeConfig()
     paths: PathsConfig = PathsConfig()
@@ -96,6 +114,8 @@ class BaseConfig(FrozenModel):
         """Require the holdout to start no earlier than the dev period ends."""
         if self.holdout_period.start < self.dev_period.end:
             raise ValueError("holdout_period must start at or after dev_period ends")
+        if self.data.download_start > self.dev_period.start:
+            raise ValueError("data.download_start must not be after dev_period.start")
         return self
 
 

@@ -7,6 +7,11 @@ dev_period:
 holdout_period:  # touched once, after preregistration.md is committed
   start: 2025-01-01
   end: 2026-11-01
+data:
+  source: binance_spot
+  download_start: 2020-08-01  # earliest month fetched; bars before dev_period.start only serve as indicator warm-up
+  max_workers: 8
+  outlier_log_return: 0.25  # |hourly log return| above this is flagged in the data-quality report
 costs:
   fee_bps: 5.0
   slippage_bps: 2.0
