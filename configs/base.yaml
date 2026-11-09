@@ -24,5 +24,5 @@ compute:
   n_jobs: -1
   parallel_trials: 1
   parallel_folds: 1
-  parallel_jobs: 1  # experiment jobs (strategy x variant) run at once, one process each
+  parallel_jobs: 3  # experiment jobs (strategy x variant) run at once, one process each
 seed: 42
