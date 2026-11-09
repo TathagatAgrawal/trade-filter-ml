@@ -1,11 +1,12 @@
 # Can machine learning pick the better trades?
 
-Experiment report for the development period (September 2020 to December 2024) · November 9, 2026
+Experiment report: development period (September 2020 to December 2024) and one-time holdout test (January 2025 to October 2026) · November 9, 2026
 
-This report explains what was tested, how, and what came out, in plain language. Every number comes from the saved runs listed at the end, and every chart can be rebuilt with `uv run python scripts/make_report_figures.py`. The final holdout test (January 2025 to October 2026) has **not** been run yet; it is a one-time step that comes after this report.
+This report explains what was tested, how, and what came out, in plain language. Every number comes from the saved runs listed at the end, and every chart can be rebuilt with `uv run python scripts/make_report_figures.py`. Sections 1 to 6 cover the development experiments; section 7 the configuration that was frozen and pre-registered from them; section 8 the single test on data that had never been touched.
 
 ## The short version
 
+- **On the untouched holdout period, the result is null.** The pre-registered filter improved the average trade for all three strategies, including the one never used during development (+0.067 R for Donchian, +0.035 R for Bollinger + RSI, +0.042 R for the EMA crossover), but none of those improvements is distinguishable from zero, so the pre-registered success criteria are not met. The direction matches the development results; the size is about half, and the sample is too small to confirm it.
 - **The two trading rules lose money as they stand.** Before costs, they are about breakeven (Donchian) or slightly negative (Bollinger + RSI). Trading costs then take about 0.09 R per trade, which turns both into steady losers.
 - **A machine-learning filter can tell slightly better trades from slightly worse ones.** The best filters improve the average trade by about 0.03 to 0.06 R (where 1 R is the amount risked on a trade). The improvement beats almost every random filter of the same size, survives double trading costs, and shows up on every combinatorial backtest path.
 - **The improvement is small and does not reliably rescue the strategies.** Keeping only the better-ranked trades, both strategies still lose money. Sizing positions by the model's confidence brought the Donchian breakout to roughly breakeven (+0.02 R per unit risked, with an interval that includes zero), but that was the best of nine settings, it uses only about 7% of the original risk, and it does not pass the test that corrects for how many configurations were tried. The models rank trades only a little better than a coin flip (AUC 0.51 to 0.54).
@@ -211,26 +212,76 @@ A note on how this section was produced: the first E4 run averaged "position siz
 
 **Limits to keep in mind.**
 
-- **This is the development period, used for every experiment.** E1 to E5 all looked at the same three years. Choosing settings after seeing five experiments' results is itself a mild form of overfitting, which is exactly why the final configuration must be tested once on the untouched holdout period.
+- **This is the development period, used for every experiment.** E1 to E5 all looked at the same three years. Choosing settings after seeing five experiments' results is itself a mild form of overfitting, which is exactly why the final configuration was then tested once on the untouched holdout period (section 8), where the improvement came out at about half its development size.
 - **Backtest only.** No live trading, assumed costs, no market-impact or capacity analysis, crypto only.
 - **The positive control worked.** On a synthetic market with a known, planted pattern, the same pipeline found the pattern and named the right features; on a synthetic market with no pattern, it found nothing. So the small effect here is a property of the data, not of the machinery.
 
-## 7. Recommended final configuration and next step
+## 7. The final configuration, frozen before the holdout
 
-The final, one-time test on the holdout period (January 2025 to October 2026, plus the never-used EMA crossover strategy) should use one configuration, written down and committed **before** it runs. Based on the evidence above, the suggested configuration is:
+One configuration was chosen from the evidence above, written into `configs/experiments/final.yaml` and `preregistration.md`, and committed (commit `5f6c310`, November 9, 2026, 18:00 IST) **before** any holdout data was loaded. The code refuses to load holdout data until such a commit exists, so the commit time is the proof that nothing was tuned on the holdout.
 
-| Choice | Suggestion | Why |
+| Choice | Setting | Why |
 | --- | --- | --- |
-| Model | LightGBM | Chosen by the rule fixed before E1; all later experiments were built on it. The random forest did better in E1, so it is a reasonable alternative if chosen now, before the holdout. |
+| Model | LightGBM | Chosen by the rule fixed before E1; all later experiments were built on it. (The random forest did better in E1; it was considered and not chosen.) |
 | Features | All 44 | No smaller set was reliably better (E2), and picking one would risk overfitting (PBO up to 0.34). |
 | Scope | One model per strategy | A shared model favored Donchian and lost the effect for Bollinger + RSI (E3). |
 | Calibration | Platt scaling | Keeps probability quality; isotonic overfits (E4). |
 | Decision | Size by confidence (0 at p = 0.5, full at p = 0.65) | Largest and most stable improvement for Donchian (E4), with low overfitting risk among decision rules (PBO 0.01). |
-| Tuning | Log loss, 100 trials | More trials did not help and overfit the tuning folds (E5); 100 matches every earlier experiment. |
+| Tuning | Log loss, 100 trials, on the whole development period | More trials did not help and overfit the tuning folds (E5). |
 
-What to expect, honestly: a small improvement in the average trade, clearer for Donchian than for Bollinger + RSI, and probably not enough to make either strategy reliably profitable. If the holdout shows no improvement, that is a valid and reportable result: the controls and statistics are already in place to say so clearly.
+**The pre-registered bar for success:** for at least one development strategy, the improvement's 95% interval lies above zero, it beats 95% of random filters, the drawdown is no worse than 25% beyond unfiltered, it survives double costs and it is well calibrated, **and** the improvement is above zero for the never-used EMA crossover. The expectation written down in advance was "a small improvement, clearer for Donchian than for Bollinger + RSI, probably not enough to make any strategy reliably profitable".
 
-The next step is yours to approve: fill these choices into `configs/experiments/final.yaml`, copy `design/preregistration-template.md` to `preregistration.md` with the success criteria, commit both, and run `make final` once. The code refuses to load holdout data until that commit exists.
+## 8. The holdout test
+
+**What was run.** The frozen configuration, once, on January 2025 to October 2026: 22 months none of the development work had seen, on all five coins, for the two development strategies and for the EMA crossover, which was never used for any design or tuning decision. The model was retrained every quarter on all trades that had finished before each retraining date, just as it would be used in practice. The run took three minutes, loaded holdout data exactly once, and was not repeated.
+
+![Holdout improvement for each strategy, with the development estimate](figures/fig12_final_lift.png)
+
+| | Donchian breakout | Bollinger + RSI fade | EMA crossover (held out) |
+| --- | --- | --- | --- |
+| Holdout signals | 2,872 | 1,817 | 1,615 |
+| Signals the filter traded | 902 (31%) | 417 (23%) | 837 (52%) |
+| Average R per trade, unfiltered | −0.127 | −0.165 | −0.165 |
+| Average R per unit of risk, filtered | −0.060 | −0.130 | −0.123 |
+| **Change (95% interval)** | **+0.067 (−0.014 to +0.146)** | **+0.035 (−0.068 to +0.174)** | **+0.042 (−0.031 to +0.142)** |
+| Development estimate of the same change | +0.129 | +0.057 | (not used in development) |
+| Beats random filters | 99.6% | 81.6% | 94.8% |
+| Change at double costs | +0.069 | +0.048 | +0.065 |
+| AUC: real / shuffled labels / stale features | 0.524 / 0.501 / 0.519 | 0.521 / 0.483 / 0.518 | 0.502 / 0.492 / 0.493 |
+| Calibration error | 0.014 | 0.011 | 0.022 |
+| Deflated Sharpe ratio | 0.14 | 0.06 | 0.00 |
+
+**The verdict against the pre-registered criteria:**
+
+| Criterion | Donchian | Bollinger + RSI | EMA crossover |
+| --- | --- | --- | --- |
+| Improvement's interval above zero | **fail** | **fail** | **fail** |
+| Beats 95% of random filters | pass | **fail** | **fail** (94.8%) |
+| Drawdown no worse than 25% beyond unfiltered | pass | pass | pass |
+| Survives double costs | pass | pass | pass |
+| Improvement on two thirds of CPCV paths (development period) | pass | pass | pass |
+| Calibration error at most 0.05 | pass | pass | pass |
+
+The first criterion fails for every strategy, so the pre-registered definition of success is not met. **This is a null result.**
+
+**What the numbers say, in plain words.**
+
+- **The direction held up; the size did not.** All three strategies' trades were better on average with the filter than without it, including the EMA crossover that the model had never been designed around. But each improvement is small next to the uncertainty, and the intervals all reach below zero. The Donchian improvement is about half its development estimate (+0.067 against +0.129 R). Shrinking by about half on new data is typical when the best of several settings is chosen on the same data it is judged on.
+- **The filter beat random choice for Donchian, but not for the other two.** Donchian's filter beat 99.6% of random filters keeping the same share of trades. Bollinger + RSI's beat 81.6%, and the EMA crossover's 94.8%, just short of the 95% bar.
+
+![Holdout filter against random filters](figures/fig14_final_random_filters.png)
+
+- **The strategies still lose money.** Per unit of risk, the filtered Donchian strategy lost 0.060 R per trade against 0.127 R unfiltered. The chart below scales the filter up to the same total risk as taking every trade, to compare like with like. That scaling also magnifies the filter's few large positions, which is why its line is much bumpier (the sharp swings for Bollinger + RSI around January 2026 come from a handful of trades).
+
+![Holdout cumulative R at equal total risk](figures/fig13_final_equity.png)
+
+- **Little risk was put to work.** The confidence-based sizing traded small: overall it used only 6%, 4% and 8% of the risk of taking every trade at full size. That is why the drawdowns look tiny, and also why the sample behind each estimate is effectively smaller than the trade counts suggest.
+- **The model's ranking skill was barely above chance, and zero for the new strategy.** AUC was 0.52 for the two development strategies and 0.50 (a coin flip) for the EMA crossover. The shuffled-label control fell to about 0.48 to 0.50, as it should; stale features scored about the same as fresh ones (0.52), consistent with the slowly changing market conditions the model relies on.
+- **The probabilities were honest but uninformative.** Calibration error was small (0.01 to 0.02): on average, the predicted win chances were within 1 to 2 percentage points of what actually happened. But its log loss equaled that of always predicting the average (0.693 to 0.696), so its probabilities barely moved away from the average.
+
+**What it means.** The holdout neither confirms nor clearly refutes the development finding. The filter pointed the right way three times out of three, which is mildly encouraging, but the effect is too small to show up reliably in 22 months of data with this little risk deployed, and nothing here suggests the filter makes these strategies worth trading. Read together with the development results, the most defensible conclusion is: **there may be a small, real signal in the market conditions around these signals, but it is too weak to rescue rules that lose to costs, and this study cannot confirm it out of sample.** That is a legitimate finding: a documented null result with working controls is more useful than an unverifiable success.
+
+**What could be tested next (not pre-registered, so not part of this verdict):** pooling the holdout evidence across the three strategies, which all moved the same way, would give a larger sample (it was not specified in advance, so any such test would be exploratory); full-size rather than confidence-based positions, which would put more risk to work and narrow the intervals; strategies that are profitable before costs, where a filter has an edge to protect rather than a loss to shrink; and a longer holdout.
 
 ## Appendix: runs and reproduction
 
@@ -241,7 +292,8 @@ The next step is yours to approve: fill these choices into `configs/experiments/
 | E3 training scope | `e3_training_scope/20261109T105550Z/` | `66376f0` |
 | E4 decision rule | `e4_decision_rule/20261109T111411Z/` | `d34d9d0` (rerun after the sizing fix) |
 | E5 tuning budget | `e5_tuning_budget/20261109T110609Z/` | `66376f0` |
+| Final holdout run (once) | `final/20261109T123401Z/` | `5f6c310` (the pre-registration commit) |
 
-Full result tables for every experiment are in `reports/results/`. To reproduce: `make data events label baseline dataset`, then `make experiments`, then `uv run python scripts/make_report_figures.py`. Experiment runs are also logged in the local MLflow store (`uv run mlflow ui --backend-store-uri sqlite:///mlflow.db`).
+Full result tables for every experiment are in `reports/results/`, and the pre-registration is `preregistration.md`. The final run's record (`context.json`) shows one holdout data access, made with the pre-registration committed and a clean working tree. To reproduce: `make data events label baseline dataset`, then `make experiments`, then `make final`, then `uv run python scripts/make_report_figures.py`. Experiment runs are also logged in the local MLflow store (`uv run mlflow ui --backend-store-uri sqlite:///mlflow.db`).
 
 **Glossary.** *R*: profit or loss divided by the amount risked. *Expectancy*: average R per trade. *AUC*: how often the model ranks a random winner above a random loser (0.5 is chance). *Log loss*: a score for how good predicted probabilities are (lower is better; 0.693 is what you get by always predicting about 50%). *Coverage*: the share of signals the filter keeps. *Walk-forward*: repeatedly training on the past and testing on the next period. *Purging and embargo*: removing training trades whose outcomes overlap the test period. *Block bootstrap*: estimating uncertainty by resampling chunks of days. *Deflated Sharpe ratio*: a Sharpe ratio adjusted for how many configurations were tried. *PBO*: the probability that the best-looking configuration is worse than average on new data.

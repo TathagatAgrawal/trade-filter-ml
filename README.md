@@ -6,18 +6,17 @@ This repository is a leakage-safe meta-labeling pipeline built to answer that qu
 
 ## Status
 
-Development-period experiments E1–E5 are done; the one-time holdout test has not been run. **Read the [experiment report](reports/experiment-report.md)** for the design, results and plots in plain language.
+Complete: development experiments E1–E5 and the one-time, pre-registered holdout test (Jan 2025 – Oct 2026). **Read the [experiment report](reports/experiment-report.md)** for the design, results and plots in plain language; the pre-registration is [`preregistration.md`](preregistration.md).
 
-Headline (development period, Oct 2021 – Dec 2024 out of sample):
+**Holdout result: null.** The frozen filter (LightGBM, Platt-calibrated, sized by confidence) improved the average trade for all three strategies, including the EMA crossover never used in development, but no improvement is distinguishable from zero, so the pre-registered success criteria are not met.
 
-| | Donchian breakout | Bollinger + RSI fade |
-| --- | --- | --- |
-| Unfiltered, average R per trade after costs | −0.108 | −0.165 |
-| Random-forest filter (top-ranked trades), change in R per trade, 95% interval | +0.053 (+0.031 to +0.080) | +0.043 (+0.012 to +0.077) |
-| LightGBM, Platt-calibrated, sized by confidence, change in R per trade | +0.129 (+0.077 to +0.178) | +0.057 (−0.033 to +0.144) |
-| Ranking skill (AUC, 0.5 = chance) | 0.53 | 0.51–0.53, not separable from the shuffled-label control |
+| Holdout, change in R per unit of risk (95% interval) | Donchian breakout | Bollinger + RSI fade | EMA crossover (held out) |
+| --- | --- | --- | --- |
+| Filtered minus unfiltered | +0.067 (−0.014 to +0.146) | +0.035 (−0.068 to +0.174) | +0.042 (−0.031 to +0.142) |
+| Development estimate | +0.129 | +0.057 | n/a |
+| Ranking skill (AUC, 0.5 = chance) | 0.52 | 0.52 | 0.50 |
 
-A small, real signal exists (mostly volatility, trend-vs-noise and volume at the moment of the signal) and it beats random filters of the same size, but it does not reliably make either strategy profitable. More tuning, more features and a pooled model did not help.
+In development, a small signal (volatility, trend-vs-noise and volume at the moment of the signal) beat random filters of the same size; on the holdout it pointed the same way at about half the size and could not be confirmed. Neither the filter nor any setting tested makes these strategies reliably profitable after costs.
 
 ## Quickstart
 

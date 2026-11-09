@@ -9,6 +9,7 @@ splits of the pooled model, the gross/net decomposition).
 Usage: ``uv run python scripts/make_report_figures.py``
 """
 
+import json
 import shutil
 from pathlib import Path
 
@@ -79,19 +80,27 @@ def summary(name: str) -> pd.DataFrame:
     return pd.read_csv(latest(name) / "summary.csv", index_col=[0, 1])
 
 
-def dataset(strategy: str) -> pd.DataFrame:
-    """Return the newest dev dataset of a strategy."""
-    paths = sorted(
-        (ROOT / "data/derived/datasets").glob(f"{strategy}-*.parquet"),
-        key=lambda p: p.stat().st_mtime,
-    )
-    return pd.read_parquet(paths[-1])
+def dataset(strategy: str, scope: str = "dev") -> pd.DataFrame:
+    """Return the newest dataset of a strategy for ``scope`` ("dev", or "full" from the final run).
+
+    The scope is read from each artifact's JSON sidecar: dev datasets drop events whose 48-bar
+    window crosses the dev end, so they are not the same as the dev rows of a full dataset.
+    """
+    candidates = []
+    for path in (ROOT / "data/derived/datasets").glob(f"{strategy}-*.parquet"):
+        payload = json.loads(path.with_suffix(".json").read_text())["payload"]
+        found = payload["labels"]["events"].get("scope", "dev")
+        shifted = payload["features"].get("shift_bars", 0)
+        if found == scope and shifted == 0:
+            candidates.append(path)
+    return pd.read_parquet(max(candidates, key=lambda p: p.stat().st_mtime))
 
 
 def oos(strategy: str, run: Path, variant: str, scope: str | None = None) -> pd.DataFrame:
     """Return a strategy's out-of-sample rows joined with a variant's predictions."""
     predictions = pd.read_parquet(run / f"predictions_{scope or strategy}_{variant}.parquet")
-    return dataset(strategy).merge(predictions, on="event_id")
+    data_scope = "full" if run.parent.name == "final" else "dev"
+    return dataset(strategy, data_scope).merge(predictions, on="event_id")
 
 
 def save(fig: plt.Figure, name: str) -> None:
@@ -601,6 +610,132 @@ def e5_inner_outer() -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+FINAL_STRATEGIES = {**STRATEGIES, "ema_cross": "EMA crossover (held out)"}
+
+
+def fig_final() -> pd.DataFrame:
+    """Figures 12-14: holdout lift vs development, equal-risk equity curves, random filters."""
+    run = latest("final")
+    final = summary("final")
+    dev = summary("e4_decision_rule")
+    dev_variant = "calibrator=platt_decision=linear_size-p_low0.5-p_high0.65"
+    keys = list(FINAL_STRATEGIES)
+
+    fig, ax = plt.subplots(figsize=(8.5, 3.6))
+    y = np.arange(len(keys))[::-1]
+    rows = final.xs("final", level="variant").loc[keys]
+    ax.hlines(y, rows["expectancy_diff_low"], rows["expectancy_diff_high"], color=BLUE, linewidth=2)
+    ax.plot(
+        rows["expectancy_diff"],
+        y,
+        "o",
+        color=BLUE,
+        markersize=8,
+        markeredgecolor=SURFACE,
+        markeredgewidth=1.5,
+        label="holdout 2025-26 (95% interval)",
+    )
+    for yi, (key, r) in zip(y, rows.iterrows(), strict=True):
+        ax.text(
+            r["expectancy_diff_high"] + 0.004,
+            yi,
+            f"{r['expectancy_diff']:+.3f}",
+            va="center",
+            fontsize=8,
+            color=INK_2,
+        )
+        if key in STRATEGIES:
+            d = dev.loc[(key, dev_variant), "expectancy_diff"]
+            ax.plot(
+                d,
+                yi + 0.25,
+                "D",
+                color=ORANGE,
+                markersize=7,
+                label="development 2021-24" if key == "donchian" else None,
+            )
+    ax.axvline(0, color=MUTED, linewidth=1, linestyle="--")
+    ax.set_yticks(y, [FINAL_STRATEGIES[k] for k in keys])
+    ax.grid(axis="y", visible=False)
+    ax.set_xlabel("change in average R per unit of risk vs taking every trade")
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.22), ncol=2)
+    ax.set_title("Holdout: every estimate is positive, but every interval includes zero")
+    save(fig, "fig12_final_lift.png")
+
+    fig, axes = plt.subplots(1, 3, figsize=(14, 3.8))
+    stats = []
+    for ax, key in zip(axes, keys, strict=True):
+        rows_ = oos(key, run, "final").sort_values("t1")
+        n, risk = len(rows_), rows_["size"].sum()
+        ax.plot(rows_["t1"], rows_["r_multiple"].cumsum(), color=MUTED, label="take every trade")
+        taken = rows_[rows_["take"]]
+        ax.plot(
+            taken["t1"],
+            (taken["r_multiple"] * taken["size"]).cumsum() * n / risk,
+            color=BLUE,
+            label="filter, scaled to the same total risk",
+        )
+        ax.axhline(0, color=AXIS, linewidth=1)
+        ax.xaxis.set_major_locator(mdates.MonthLocator(bymonth=(1, 7)))
+        ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %Y"))
+        ax.set_title(FINAL_STRATEGIES[key])
+        ax.set_ylabel("cumulative R")
+        stats.append(
+            {
+                "strategy": key,
+                "signals": n,
+                "taken": int(rows_["take"].sum()),
+                "risk_deployed": risk / n,
+            }
+        )
+    axes[0].legend(loc="lower left")
+    fig.suptitle(
+        "Holdout: the filter loses less per unit of risk, but still loses",
+        fontsize=11,
+        fontweight="bold",
+    )
+    fig.tight_layout()
+    save(fig, "fig13_final_equity.png")
+
+    fig, axes = plt.subplots(1, 3, figsize=(14, 3.4))
+    for ax, key in zip(axes, keys, strict=True):
+        rows_ = oos(key, run, "final")
+        coverage = rows_["take"].mean()
+        r = rows_["r_multiple"].to_numpy()
+        draws = np.array(
+            [
+                r[d["take"].to_numpy()].mean()
+                for d in random_filters(rows_["event_id"], coverage, 2000, 42)
+            ]
+        )
+        taken = rows_[rows_["take"]]
+        actual = float((taken["r_multiple"] * taken["size"]).sum() / taken["size"].sum())
+        ax.hist(
+            draws,
+            bins=40,
+            color=AXIS,
+            edgecolor=SURFACE,
+            linewidth=0.5,
+            label="2,000 random filters",
+        )
+        ax.axvline(actual, color=BLUE, linewidth=2.5, label="model filter")
+        official = final.loc[(key, "final"), "random_percentile"]
+        ax.set_title(f"{FINAL_STRATEGIES[key]}\nbeats {official:.1f}% (criterion: 95%)")
+        ax.xaxis.set_major_locator(mpl.ticker.MaxNLocator(5))
+        ax.set_xlabel("average R per unit of risk of the trades kept")
+        ax.grid(axis="x", visible=False)
+    handles, names = axes[0].get_legend_handles_labels()
+    fig.legend(handles, names, loc="lower center", ncol=2, bbox_to_anchor=(0.5, -0.03))
+    fig.suptitle(
+        "Holdout: the filter against random filters keeping the same share of trades",
+        fontsize=11,
+        fontweight="bold",
+    )
+    fig.tight_layout(rect=(0, 0.07, 1, 1))
+    save(fig, "fig14_final_random_filters.png")
+    return pd.DataFrame(stats)
+
+
 def copy_results(names: list[str]) -> None:
     """Copy each experiment's latest summary into reports/results."""
     RESULTS.mkdir(parents=True, exist_ok=True)
@@ -624,6 +759,8 @@ if __name__ == "__main__":
     if (RUNS / "e5_tuning_budget").exists():
         print(fig_e5(summary("e5_tuning_budget")).round(4).to_string(index=False))
         print(e5_inner_outer().round(4).to_string(index=False))
-    names = [p.name for p in sorted(RUNS.iterdir()) if p.name.startswith("e")]
+    if (RUNS / "final").exists():
+        print(fig_final().round(3).to_string(index=False))
+    names = [p.name for p in sorted(RUNS.iterdir()) if p.name.startswith(("e", "final"))]
     copy_results(names)
     print("figures:", sorted(p.name for p in FIGURES.glob("*.png")))
