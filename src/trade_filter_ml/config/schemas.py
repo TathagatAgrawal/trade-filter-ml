@@ -1,0 +1,120 @@
+"""Typed, frozen configuration models validated from the YAML files in ``configs/``.
+
+Schemas for later pipeline stages (features, models, experiments) are added alongside the code
+that consumes them.
+"""
+
+from pathlib import Path
+from typing import Any, Literal
+
+import pandas as pd
+from pydantic import BaseModel, ConfigDict, field_validator, model_validator
+
+from trade_filter_ml.timeutils import utc
+
+
+class FrozenModel(BaseModel):
+    """Base for all config models: immutable and strict about unknown keys."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+
+class Period(FrozenModel):
+    """A half-open UTC time interval ``[start, end)``."""
+
+    start: pd.Timestamp
+    end: pd.Timestamp
+
+    model_config = ConfigDict(frozen=True, extra="forbid", arbitrary_types_allowed=True)
+
+    @field_validator("start", "end", mode="before")
+    @classmethod
+    def _to_utc(cls, value: Any) -> pd.Timestamp:
+        """Parse dates and datetimes as UTC timestamps."""
+        return utc(value)
+
+    @model_validator(mode="after")
+    def _ordered(self) -> "Period":
+        """Require ``start < end``."""
+        if self.start >= self.end:
+            raise ValueError(f"period start {self.start} must be before end {self.end}")
+        return self
+
+
+class PathsConfig(FrozenModel):
+    """Data and output locations, relative to the project root unless absolute."""
+
+    raw_dir: Path = Path("data/raw")
+    clean_dir: Path = Path("data/clean")
+    derived_dir: Path = Path("data/derived")
+    reports_dir: Path = Path("reports")
+    mlruns_dir: Path = Path("mlruns")
+    preregistration_file: Path = Path("preregistration.md")
+
+
+class CostConfig(FrozenModel):
+    """Per-side trading costs in basis points; ``multiplier`` scales both (2.0 for the 2x check)."""
+
+    fee_bps: float = 5.0
+    slippage_bps: float = 2.0
+    multiplier: float = 1.0
+
+    @property
+    def round_trip(self) -> float:
+        """Return the round-trip cost as a fraction of notional (entry plus exit)."""
+        return 2.0 * (self.fee_bps + self.slippage_bps) * self.multiplier / 1e4
+
+
+class ComputeConfig(FrozenModel):
+    """Hardware settings: device for models that can use a GPU, and CPU parallelism."""
+
+    device: Literal["auto", "mps", "cpu"] = "auto"
+    n_jobs: int = -1
+    parallel_trials: int = 1
+    parallel_folds: int = 1
+
+
+class BaseConfig(FrozenModel):
+    """Project-wide settings shared by every pipeline stage."""
+
+    symbols: tuple[str, ...]
+    bar_size: str = "1h"
+    dev_period: Period
+    holdout_period: Period
+    costs: CostConfig = CostConfig()
+    compute: ComputeConfig = ComputeConfig()
+    paths: PathsConfig = PathsConfig()
+    seed: int = 42
+
+    @property
+    def bar(self) -> pd.Timedelta:
+        """Return the bar size as a ``Timedelta``."""
+        return pd.Timedelta(self.bar_size)
+
+    @model_validator(mode="after")
+    def _holdout_after_dev(self) -> "BaseConfig":
+        """Require the holdout to start no earlier than the dev period ends."""
+        if self.holdout_period.start < self.dev_period.end:
+            raise ValueError("holdout_period must start at or after dev_period ends")
+        return self
+
+
+class StrategyConfig(FrozenModel):
+    """One primary strategy: registry name, fixed parameters, and event policy."""
+
+    name: str
+    params: dict[str, float | int] = {}
+    fire_on: Literal["edge", "level"] = "edge"
+    held_out: bool = False
+
+
+class LabelingConfig(FrozenModel):
+    """Triple-barrier labeling and sample-weight settings."""
+
+    backend: Literal["fynance", "reference"] = "fynance"
+    atr_window: int = 14
+    pt_mult: float = 1.5
+    sl_mult: float = 1.5
+    vertical_bars: int = 48
+    tie_rule: Literal["stop_first", "target_first"] = "stop_first"
+    weight_by_return: bool = False

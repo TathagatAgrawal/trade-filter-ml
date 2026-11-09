@@ -1,0 +1,6 @@
+# Trend: long on close above the prior 55-bar high, short on close below the prior 55-bar low.
+name: donchian
+params:
+  window: 55
+fire_on: edge
+held_out: false

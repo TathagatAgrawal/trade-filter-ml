@@ -1,0 +1,8 @@
+# Triple-barrier labels: symmetric ATR barriers plus a vertical barrier.
+backend: fynance  # fynance | reference
+atr_window: 14
+pt_mult: 1.5
+sl_mult: 1.5
+vertical_bars: 48
+tie_rule: stop_first  # reference labeler only: which barrier wins when one bar touches both
+weight_by_return: false

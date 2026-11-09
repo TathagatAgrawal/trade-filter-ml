@@ -1,0 +1,7 @@
+# Momentum: long when EMA(20) crosses above EMA(50); short mirrored. Held out until the final run.
+name: ema_cross
+params:
+  fast: 20
+  slow: 50
+fire_on: edge
+held_out: true

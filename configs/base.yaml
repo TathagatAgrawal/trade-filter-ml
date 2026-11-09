@@ -1,0 +1,19 @@
+# Project-wide settings. Periods are half-open [start, end) in UTC.
+symbols: [BTCUSDT, ETHUSDT, BNBUSDT, XRPUSDT, SOLUSDT]
+bar_size: 1h
+dev_period:
+  start: 2020-09-01
+  end: 2025-01-01
+holdout_period:  # touched once, after preregistration.md is committed
+  start: 2025-01-01
+  end: 2026-11-01
+costs:
+  fee_bps: 5.0
+  slippage_bps: 2.0
+  multiplier: 1.0  # set to 2.0 for the 2x-cost robustness check
+compute:
+  device: auto  # auto | mps | cpu; only models that can use a GPU read this
+  n_jobs: -1
+  parallel_trials: 1
+  parallel_folds: 1
+seed: 42

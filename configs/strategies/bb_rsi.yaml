@@ -1,0 +1,10 @@
+# Mean reversion: long below the lower Bollinger band with RSI < 30; short mirrored.
+name: bb_rsi
+params:
+  bb_window: 20
+  bb_k: 2.0
+  rsi_window: 14
+  rsi_low: 30
+  rsi_high: 70
+fire_on: edge
+held_out: false

@@ -1,0 +1,82 @@
+[project]
+name = "trade-filter-ml"
+version = "0.1.0"
+description = "Meta-labeling study: ML filters on the signals of deterministic trading strategies, with purged validation and negative controls."
+readme = "README.md"
+authors = [
+    { name = "Tathagat Agrawal", email = "tathagat.2909@gmail.com" }
+]
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "arch>=8.0.0",
+    "fynance>=2.13.1",
+    "httpx>=0.28.1",
+    "lightgbm>=4.7.0",
+    "mlflow>=3.18.0",
+    "numpy>=2.5.4",
+    "optuna>=5.0.0",
+    "pandas>=3.1.1",
+    "pandera>=0.35.0",
+    "purgedcv>=0.1.12",
+    "pyarrow>=26.0.1",
+    "pydantic>=2.14.3",
+    "pyyaml>=6.0.3",
+    "scikit-learn>=1.9.1",
+    "shap>=0.54.1",
+    "ta-lib>=0.8.3",
+    "torch>=2.15.0",
+    "typer>=0.28.0",
+    "vectorbt>=1.2.0",
+]
+
+[project.scripts]
+trade-filter-ml = "trade_filter_ml.cli:app"
+
+[build-system]
+requires = ["uv_build>=0.12.10,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.uv]
+# Lock only for the machines this project runs on: Apple Silicon for local work, Linux for CI.
+environments = [
+    "sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+extend-exclude = ["*.md"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "N", "SIM", "NPY", "PD", "RUF", "D"]
+ignore = ["D203", "D213"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["D100", "D104"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+ignore_missing_imports = true
+files = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+    "mps: requires Apple MPS (skipped when unavailable)",
+    "network: requires internet access",
+    "slow: long-running tests",
+]
+
+[dependency-groups]
+dev = [
+    "hypothesis>=6.170.15",
+    "mypy>=2.4.1",
+    "pandas-stubs>=3.1.0.261029",
+    "pre-commit>=4.7.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.4",
+    "types-pyyaml>=6.0.12.20261103",
+]
